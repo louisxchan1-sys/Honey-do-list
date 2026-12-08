@@ -72,5 +72,6 @@ export function buildMessage(
   } else if (kind === 'completed' && task.done && task.doneBy === uid) {
     msg = { title: `✅ ${actor} 完成咗`, body: task.title, tag: `task-${taskId}` }
   }
+  if (msg && task.urgent && kind !== 'completed') msg = { ...msg, title: `🚨 緊急任務：${task.title}！！！！！` }
   return msg
 }

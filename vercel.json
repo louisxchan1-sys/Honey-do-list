@@ -1,6 +1,5 @@
 {
   "crons": [
-    { "path": "/api/daily", "schedule": "0 0 * * *" },
-    { "path": "/api/overdue", "schedule": "0 16 * * *" }
+    { "path": "/api/daily", "schedule": "0 0 * * *" }
   ]
 }
