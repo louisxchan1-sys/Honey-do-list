@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { User } from 'firebase/auth'
 import { addTask, deleteTask, toggleTask, updateTask, useTasks } from '../lib/data'
 import { todayISO } from '../lib/dates'
+import { notifyPartner, refreshPushToken } from '../lib/push'
 import type { Household, Task, TaskInput } from '../lib/types'
 import { Logo } from './Logo'
 import { SettingsSheet } from './SettingsSheet'
@@ -44,6 +45,10 @@ export function Home({ user, household }: { user: User; household: Household }) 
   const partner = household.members.find((m) => m !== me)
   const hid = household.id
 
+  useEffect(() => {
+    refreshPushToken(me).catch((e) => console.warn('push token refresh failed', e))
+  }, [me])
+
   const visible = useMemo(() => {
     const list = (tasks ?? []).filter((t) => (tab === 'done' ? t.done : !t.done))
     return list.filter((t) =>
@@ -58,14 +63,20 @@ export function Home({ user, household }: { user: User; household: Household }) 
   const doneSorted = [...visible].sort((a, b) => (b.doneAt?.toMillis() ?? Infinity) - (a.doneAt?.toMillis() ?? Infinity))
 
   function save(input: TaskInput) {
-    if (editing === 'new') fire(addTask(hid, me, input))
-    else if (editing) fire(updateTask(hid, editing.id, input))
+    const forPartner = input.assignee !== me
+    if (editing === 'new') {
+      fire(addTask(hid, me, input).then((ref) => { if (forPartner) return notifyPartner(hid, ref.id, 'assigned') }))
+    } else if (editing) {
+      const id = editing.id
+      const reassigned = forPartner && editing.assignee !== input.assignee
+      fire(updateTask(hid, id, input).then(() => { if (reassigned) return notifyPartner(hid, id, 'assigned') }))
+    }
     setEditing(null)
   }
 
   const item = (t: Task) => (
     <TaskItem key={t.id} task={t} household={household} myUid={me}
-      onToggle={() => fire(toggleTask(hid, t, me))} onOpen={() => setEditing(t)} />
+      onToggle={() => fire(toggleTask(hid, t, me).then(() => { if (!t.done) return notifyPartner(hid, t.id, 'completed') }))} onOpen={() => setEditing(t)} />
   )
 
   return (

@@ -39,6 +39,23 @@
 
 > 如 iPhone 主畫面版 Google 登入彈窗有問題，可改用電郵登入。
 
+## 四、開啟通知（一次性設定）
+
+會通知：對方指派事項給你（或新增「一齊」事項）、對方完成事項、每朝 8 點（香港時間）今日到期／已過期摘要。用 FCM Web Push＋Vercel 免費 API 及 Cron，毋須升級 Firebase Blaze。
+
+1. Firebase → 專案設定 →「Cloud Messaging」→「網路設定」→「網路推播憑證」→「產生金鑰組」，複製金鑰。
+2. Firebase → 專案設定 →「服務帳戶」→「產生新的私密金鑰」，下載 JSON 檔（保密，勿上載 GitHub）。
+3. Vercel → Settings → Environment Variables 加入三項（Production）：
+
+   | 名稱 | 值 |
+   |---|---|
+   | `VITE_FIREBASE_VAPID_KEY` | 第 1 步的金鑰 |
+   | `FIREBASE_SERVICE_ACCOUNT` | 第 2 步 JSON 檔的全文 |
+   | `CRON_SECRET` | 任意一串長亂碼（保護每朝摘要 API） |
+
+4. Vercel → Deployments → 最新一次 →「Redeploy」。
+5. 每部手機：iPhone（iOS 16.4 或以上）**先加到主畫面、從主畫面打開**，再到 ⚙️ 設定 →「通知」→「開啟」，會即時收到一則測試通知。
+
 ## 本機開發
 
 ```bash
@@ -51,7 +68,7 @@ npm run dev
 
 ## 資料結構
 
-- `users/{uid}`：`householdId`、`joinCode`
+- `users/{uid}`：`householdId`、`joinCode`、`fcmTokens`（開了通知的裝置）
 - `households/{id}`：`members`（最多 2 人）、`memberNames`、`inviteCode`
 - `households/{id}/tasks/{taskId}`：`title`、`note`、`assignee`（uid 或 `both`）、`dueDate`（YYYY-MM-DD）、`done`、`doneAt`、`doneBy`
 - `invites/{code}`：`householdId`
