@@ -50,6 +50,21 @@ service cloud.firestore {
         allow read, write: if signedIn() && isMember(hid);
       }
 
+      // 相簿入口：Google 相簿共享連結。'pet' 係奶油撻嗰本（固定 id），其餘係兩人嘅相簿。
+      match /albums/{albumId} {
+        function validAlbum(a) {
+          return a.keys().hasOnly(['category', 'name', 'emoji', 'color', 'url', 'createdBy', 'createdAt'])
+            && a.category == (albumId == 'pet' ? 'pet' : 'us')
+            && a.name is string && a.name.size() > 0 && a.name.size() <= 40
+            && a.emoji is string && a.emoji.size() <= 16
+            && a.color is string && a.color.size() <= 16
+            && a.url is string && a.url.size() <= 500
+            && a.url.matches('https://(photos[.]app[.]goo[.]gl|photos[.]google[.]com)/.*');
+        }
+        allow read, delete: if signedIn() && isMember(hid);
+        allow create, update: if signedIn() && isMember(hid) && validAlbum(request.resource.data);
+      }
+
       // Points ledger. The app writes 'done' lines when a job is ticked and deletes
       // them when it is unticked; 'late' (overdue) lines come only from the server.
       match /points/{pid} {

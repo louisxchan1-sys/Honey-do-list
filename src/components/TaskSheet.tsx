@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import type { Household, Task, TaskInput } from '../lib/types'
+import type { Household, Size, Task, TaskInput } from '../lib/types'
+import { SIZE_LABEL, SIZE_POINTS } from '../lib/points'
 import { todayISO } from '../lib/dates'
 
 interface Props {
@@ -16,6 +17,7 @@ export function TaskSheet({ household, myUid, task, onSave, onDelete, onClose }:
   const [note, setNote] = useState(task?.note ?? '')
   const [assignee, setAssignee] = useState(task?.assignee ?? myUid)
   const [dueDate, setDueDate] = useState<string>(task?.dueDate ?? '')
+  const [size, setSize] = useState<Size>(task?.size ?? 'm')
 
   const partner = household.members.find((m) => m !== myUid)
   const options: { value: string; label: string }[] = [
@@ -27,7 +29,7 @@ export function TaskSheet({ household, myUid, task, onSave, onDelete, onClose }:
   function submit(e: FormEvent) {
     e.preventDefault()
     if (!title.trim()) return
-    onSave({ title: title.trim(), note: note.trim(), assignee, dueDate: dueDate || null })
+    onSave({ title: title.trim(), note: note.trim(), assignee, size, dueDate: dueDate || null })
   }
 
   const quick = [
@@ -52,6 +54,15 @@ export function TaskSheet({ household, myUid, task, onSave, onDelete, onClose }:
           {options.map((o) => (
             <button type="button" key={o.value} className={assignee === o.value ? 'on' : ''}
               onClick={() => setAssignee(o.value)}>{o.label}</button>
+          ))}
+        </div>
+
+        <label className="label">大小{task?.done ? '（已完成，分數已鎖定）' : ''}</label>
+        <div className="segmented">
+          {(['s', 'm', 'l'] as Size[]).map((k) => (
+            <button type="button" key={k} className={size === k ? 'on' : ''} onClick={() => setSize(k)}>
+              {SIZE_LABEL[k]} <span className="seg-sub">{SIZE_POINTS[k]} 分</span>
+            </button>
           ))}
         </div>
 

@@ -1,5 +1,6 @@
 import type { Household, Task } from '../lib/types'
 import { describeDue } from '../lib/dates'
+import { basePoints } from '../lib/points'
 
 interface Props {
   task: Task
@@ -31,6 +32,7 @@ export function TaskItem({ task, household, myUid, onToggle, onOpen }: Props) {
         {task.note && <span className="task-note">{task.note}</span>}
         <span className="task-meta">
           <span className={`pill ${who.tone}`}>{who.label}</span>
+          {!task.done && <span className="pts">{task.assignee === 'both' && household.members.length > 1 ? `各 ${basePoints(task) / 2}` : basePoints(task)} 分</span>}
           {due && !task.done && <span className={`due ${due.tone}`}>{due.label}</span>}
           {task.done && task.doneBy && (
             <span className="due later">{household.memberNames[task.doneBy] ?? ''} 完成</span>

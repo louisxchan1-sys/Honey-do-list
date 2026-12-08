@@ -16,7 +16,8 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { auth, db } from './firebase'
-import type { Household, Task, TaskInput } from './types'
+import { completionShares, doneEntryId } from './points'
+import type { Household, PointEntry, Task, TaskInput } from './types'
 
 /* ---------- Hooks ---------- */
 
@@ -95,6 +96,28 @@ export function useTasks(householdId: string | null | undefined) {
   return tasks
 }
 
+export function usePoints(householdId: string | null | undefined) {
+  const [entries, setEntries] = useState<PointEntry[] | null>(null)
+  useEffect(() => {
+    if (!db || !householdId) return
+    return listenWithRetry((onError) =>
+      onSnapshot(
+        collection(db!, 'households', householdId, 'points'),
+        { includeMetadataChanges: true },
+        (snap) =>
+          setEntries(
+            snap.docs.map((d) => {
+              const data = d.data({ serverTimestamps: 'estimate' })
+              return { ...data, id: d.id, at: data.at?.toMillis?.() ?? Date.now() } as PointEntry
+            }),
+          ),
+        onError,
+      ),
+    )
+  }, [householdId])
+  return entries
+}
+
 /* ---------- Household ---------- */
 
 function newInviteCode() {
@@ -147,6 +170,11 @@ export async function setTogether(householdId: string, together: { startDate: st
   await updateDoc(doc(db, 'households', householdId), { together })
 }
 
+export async function saveLevelTitles(householdId: string, titles: string[]) {
+  if (!db) return
+  await updateDoc(doc(db, 'households', householdId), { levelTitles: titles.map((t) => t.trim().slice(0, 20)) })
+}
+
 export async function ensureProfile(user: User) {
   if (!db) return
   await setDoc(doc(db, 'users', user.uid), { email: user.email ?? null }, { merge: true })
@@ -159,6 +187,7 @@ export function displayName(user: User) {
 /* ---------- Tasks ---------- */
 
 const tasksCol = (hid: string) => collection(db!, 'households', hid, 'tasks')
+const pointsCol = (hid: string) => collection(db!, 'households', hid, 'points')
 
 export function addTask(hid: string, uid: string, input: TaskInput) {
   return addDoc(tasksCol(hid), {
@@ -175,13 +204,33 @@ export function updateTask(hid: string, id: string, input: TaskInput) {
   return updateDoc(doc(tasksCol(hid), id), { ...input })
 }
 
-export function toggleTask(hid: string, task: Task, uid: string) {
+/**
+ * Tick or untick a job. Ticking writes the points it earns to the ledger in the same
+ * batch; unticking deletes them again. Points stay put if the job is later edited or deleted.
+ */
+export function toggleTask(hid: string, task: Task, uid: string, members: string[]) {
   const done = !task.done
-  return updateDoc(doc(tasksCol(hid), task.id), {
+  const batch = writeBatch(db!)
+  batch.update(doc(tasksCol(hid), task.id), {
     done,
     doneAt: done ? serverTimestamp() : null,
     doneBy: done ? uid : null,
   })
+  if (done) {
+    for (const s of completionShares(task, members, uid)) {
+      batch.set(doc(pointsCol(hid), doneEntryId(task.id, s.uid)), {
+        uid: s.uid,
+        amount: s.amount,
+        kind: 'done',
+        taskId: task.id,
+        title: task.title,
+        at: serverTimestamp(),
+      })
+    }
+  } else {
+    for (const m of members) batch.delete(doc(pointsCol(hid), doneEntryId(task.id, m)))
+  }
+  return batch.commit()
 }
 
 export function deleteTask(hid: string, id: string) {
