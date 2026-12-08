@@ -15,7 +15,9 @@ function AlbumCard({ album, onEdit }: { album: Album; onEdit: () => void }) {
   return (
     <li className="album">
       <a className="album-open" href={album.url} target="_blank" rel="noopener noreferrer">
-        <span className="album-cover" style={{ background: album.color }}>{album.emoji}</span>
+        {album.cover
+          ? <span className="album-cover photo" style={{ backgroundImage: `url("${album.cover}")` }} />
+          : <span className="album-cover" style={{ background: album.color }}>{album.emoji}</span>}
         <span className="album-name">{album.name}</span>
       </a>
       <button className="album-edit" onClick={onEdit} aria-label={`修改 ${album.name}`}>⋯</button>

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { shrinkPhoto } from '../lib/together'
 import { ALBUM_COLORS, isGooglePhotosUrl, type Album, type AlbumInput } from '../lib/albums'
 
 const EMOJIS = ['📷', '❤️', '✈️', '🎂', '🍰', '🏖️', '🎄', '🐾', '🐶', '🐱', '🌸', '🍜']
@@ -17,7 +18,25 @@ export function AlbumSheet({ album, isPet, defaultName, onSave, onDelete, onClos
   const [emoji, setEmoji] = useState(album?.emoji ?? (isPet ? '🐾' : '📷'))
   const [color, setColor] = useState(album?.color ?? ALBUM_COLORS[0])
   const [url, setUrl] = useState(album?.url ?? '')
+  const [cover, setCover] = useState<string | null>(album?.cover ?? null)
+  const [busy, setBusy] = useState(false)
+  const [photoError, setPhotoError] = useState('')
   const [confirming, setConfirming] = useState(false)
+
+  async function pick(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    setBusy(true)
+    setPhotoError('')
+    try {
+      setCover(await shrinkPhoto(f, 640))
+    } catch (err) {
+      setPhotoError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const urlBad = url.trim() !== '' && !isGooglePhotosUrl(url)
   const canSave = name.trim() !== '' && isGooglePhotosUrl(url)
@@ -25,7 +44,7 @@ export function AlbumSheet({ album, isPet, defaultName, onSave, onDelete, onClos
   function submit(e: FormEvent) {
     e.preventDefault()
     if (!canSave) return
-    onSave({ name: name.trim(), emoji, color, url: url.trim() })
+    onSave({ name: name.trim(), emoji, color, url: url.trim(), cover })
   }
 
   async function paste() {
@@ -56,6 +75,20 @@ export function AlbumSheet({ album, isPet, defaultName, onSave, onDelete, onClos
         <p className="muted small">在 Google 相簿開啟共享相簿 → 分享 → 複製連結。記得把伴侶加入為成員，兩人就可以一齊上載相片和影片。</p>
 
         <label className="label">封面</label>
+        <div className="cover-pick">
+          <span className="album-cover cover-preview" style={cover ? { backgroundImage: `url("${cover}")` } : { background: color }}>
+            {!cover && emoji}
+          </span>
+          <div className="cover-actions">
+            <label className="btn ghost cover-file">
+              {busy ? '處理中…' : cover ? '換封面相' : '揀封面相'}
+              <input type="file" accept="image/*" hidden onChange={pick} disabled={busy} />
+            </label>
+            {cover && <button type="button" className="btn ghost" onClick={() => setCover(null)}>改用 emoji</button>}
+          </div>
+        </div>
+        {photoError && <p className="error">{photoError}</p>}
+        {!cover && <>
         <div className="chips">
           {EMOJIS.map((e) => (
             <button type="button" key={e} className={`chip emoji ${emoji === e ? 'on' : ''}`} onClick={() => setEmoji(e)}>{e}</button>
@@ -67,6 +100,7 @@ export function AlbumSheet({ album, isPet, defaultName, onSave, onDelete, onClos
               style={{ background: c }} onClick={() => setColor(c)} />
           ))}
         </div>
+        </>}
 
         {confirming ? (
           <div className="confirm">
@@ -80,7 +114,7 @@ export function AlbumSheet({ album, isPet, defaultName, onSave, onDelete, onClos
           <div className="sheet-actions">
             {onDelete && <button type="button" className="btn danger" onClick={() => setConfirming(true)}>刪除</button>}
             <button type="button" className="btn ghost" onClick={onClose}>取消</button>
-            <button className="btn primary" disabled={!canSave}>{album ? '儲存' : '加入'}</button>
+            <button className="btn primary" disabled={!canSave || busy}>{album ? '儲存' : '加入'}</button>
           </div>
         )}
       </form>

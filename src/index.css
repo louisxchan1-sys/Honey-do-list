@@ -275,3 +275,9 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .swatch { width: 34px; height: 34px; border-radius: 50%; border: 3px solid transparent; }
 .swatch.on { border-color: var(--ink); }
 .confirm { display: flex; flex-direction: column; gap: 4px; background: #fbe9e5; padding: 12px; border-radius: 12px; }
+
+.album-cover.photo, .cover-preview { background-size: cover; background-position: center; }
+.cover-pick { display: flex; gap: 12px; align-items: center; }
+.cover-preview { width: 120px; flex: none; border-radius: 12px; font-size: 40px; }
+.cover-actions { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.cover-file { display: grid; place-items: center; }

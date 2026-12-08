@@ -13,11 +13,13 @@ export interface Album {
   color: string
   /** Google 相簿共享連結 */
   url: string
+  /** 自訂封面相（壓縮後嘅 JPEG data URL）；冇就用 emoji＋顏色 */
+  cover?: string | null
   createdBy: string
   createdAt: { toMillis(): number } | null
 }
 
-export type AlbumInput = Pick<Album, 'name' | 'emoji' | 'color' | 'url'>
+export type AlbumInput = Pick<Album, 'name' | 'emoji' | 'color' | 'url' | 'cover'>
 
 export const PET_ALBUM_ID = 'pet'
 export const PET_NAME = '奶油撻'
