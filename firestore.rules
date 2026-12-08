@@ -31,9 +31,10 @@ service cloud.firestore {
 
       allow create: if signedIn() && request.resource.data.members == [uid()];
 
-      // Members may rename themselves / each other, and set 「在一起」日子同合照.
+      // Members may rename themselves / each other, rename the level titles,
+      // and set 「在一起」日子同合照.
       allow update: if signedIn() && uid() in resource.data.members
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberNames', 'together'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberNames', 'levelTitles', 'together'])
         && (!('together' in request.resource.data) || validTogether(request.resource.data.together));
 
       // A second person joins with the invite code (max two members).
@@ -47,6 +48,19 @@ service cloud.firestore {
 
       match /tasks/{taskId} {
         allow read, write: if signedIn() && isMember(hid);
+      }
+
+      // Points ledger. The app writes 'done' lines when a job is ticked and deletes
+      // them when it is unticked; 'late' (overdue) lines come only from the server.
+      match /points/{pid} {
+        allow read: if signedIn() && isMember(hid);
+        allow create: if signedIn() && isMember(hid)
+          && request.resource.data.kind == 'done'
+          && request.resource.data.amount in [5, 10, 20, 40]
+          && request.resource.data.uid in get(/databases/$(database)/documents/households/$(hid)).data.members
+          && pid == 'done_' + request.resource.data.taskId + '_' + request.resource.data.uid
+          && getAfter(/databases/$(database)/documents/households/$(hid)/tasks/$(request.resource.data.taskId)).data.done == true;
+        allow delete: if signedIn() && isMember(hid) && resource.data.kind == 'done';
       }
     }
   }
