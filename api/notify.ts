@@ -1,6 +1,9 @@
 import { adminAuth, adminDb, dueLabel, pushToUser, type PushMessage } from './_lib/admin.js'
 
-type Kind = 'created' | 'assigned' | 'completed' | 'test'
+type Kind = 'created' | 'assigned' | 'completed' | 'chat' | 'test'
+
+/** The partner counts as 「喺聊天室」 if their app said so within this long. */
+const ACTIVE_MS = 45_000
 
 /**
  * POST /api/notify  { householdId, taskId, kind }  with  Authorization: Bearer <Firebase ID token>
@@ -17,9 +20,10 @@ export async function POST(request: Request) {
     return Response.json({ error: 'bad token' }, { status: 401 })
   }
 
-  const { householdId, taskId, kind } = (await request.json().catch(() => ({}))) as {
+  const { householdId, taskId, messageId, kind } = (await request.json().catch(() => ({}))) as {
     householdId?: string
     taskId?: string
+    messageId?: string
     kind?: Kind
   }
 
@@ -27,6 +31,7 @@ export async function POST(request: Request) {
     const sent = await pushToUser(uid, { title: 'Honey-do 通知已開啟 🔔', body: '之後有新家務或對方完成，會喺度通知你。', tag: 'test' })
     return Response.json({ sent })
   }
+  if (kind === 'chat') return notifyChat(uid, householdId, messageId)
   if (!householdId || !taskId || (kind !== 'created' && kind !== 'assigned' && kind !== 'completed')) {
     return Response.json({ error: 'bad request' }, { status: 400 })
   }
@@ -45,6 +50,35 @@ export async function POST(request: Request) {
   const msg = buildMessage(kind, taskId, task, uid, partner, actor)
   if (!msg) return Response.json({ sent: 0 })
   return Response.json({ sent: await pushToUser(partner, msg) })
+}
+
+/** 聊天室：新訊息推俾對方；對方正喺聊天室就唔推。同一個家嘅訊息共用一個 tag，新嘅取代舊嘅。 */
+async function notifyChat(uid: string, householdId?: string, messageId?: string) {
+  if (!householdId || !messageId) return Response.json({ error: 'bad request' }, { status: 400 })
+  const db = adminDb()
+  const household = (await db.doc(`households/${householdId}`).get()).data()
+  const members = (household?.members as string[] | undefined) ?? []
+  if (!members.includes(uid)) return Response.json({ error: 'not a member' }, { status: 403 })
+  const partner = members.find((m) => m !== uid)
+  if (!partner) return Response.json({ sent: 0 })
+
+  const msg = (await db.doc(`households/${householdId}/messages/${messageId}`).get()).data()
+  if (!msg || msg.from !== uid || msg.unsent) return Response.json({ sent: 0 })
+
+  const read = (await db.doc(`households/${householdId}/chatRead/${partner}`).get()).data()
+  const activeAt = read?.activeAt?.toMillis?.() as number | undefined
+  if (activeAt && Date.now() - activeAt < ACTIVE_MS) return Response.json({ sent: 0, active: true })
+
+  const actor = (household?.memberNames?.[uid] as string | undefined) ?? '伴侶'
+  let body = String(msg.text ?? '')
+  if (msg.taskId) {
+    const task = (await db.doc(`households/${householdId}/tasks/${msg.taskId}`).get()).data()
+    const quote = task ? `📋 ${task.title}` : '📋 任務'
+    body = body ? `${quote}｜${body}` : quote
+  }
+  if (body.length > 140) body = body.slice(0, 139) + '…'
+  const sent = await pushToUser(partner, { title: `💬 ${actor}`, body, tag: `chat-${householdId}`, url: '/?page=chat' })
+  return Response.json({ sent })
 }
 
 /** Decide what (if anything) the partner should hear about this task. */

@@ -69,6 +69,11 @@ export function notifyPartner(householdId: string, taskId: string, kind: 'create
   return callNotify({ householdId, taskId, kind })
 }
 
+/** Tell the partner about a new chat message (skipped by the server while they are in the chat). */
+export function notifyChat(householdId: string, messageId: string) {
+  return callNotify({ householdId, messageId, kind: 'chat' })
+}
+
 /** A push to this person's own devices, right after turning notifications on. */
 export const sendTestPush = () => callNotify({ kind: 'test' })
 

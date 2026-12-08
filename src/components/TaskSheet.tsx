@@ -21,10 +21,12 @@ interface Props {
   task: Task | null // null = new task
   onSave: (input: TaskInput) => void
   onDelete?: () => void
+  /** 「喺聊天室講」：引用呢個任務去聊天室。 */
+  onMention?: () => void
   onClose: () => void
 }
 
-export function TaskSheet({ household, myUid, task, onSave, onDelete, onClose }: Props) {
+export function TaskSheet({ household, myUid, task, onSave, onDelete, onMention, onClose }: Props) {
   const [title, setTitle] = useState(task?.title ?? '')
   const [note, setNote] = useState(task?.note ?? '')
   const [assignee, setAssignee] = useState(task?.assignee ?? myUid)
@@ -135,6 +137,10 @@ export function TaskSheet({ household, myUid, task, onSave, onDelete, onClose }:
             {repeat.freq === 'monthly' ? `每月 ${repeat.day} 號（跟到期日）。` : ''}
             剔完成就自動出下一期；刪除或改做「不重複」就停。
           </p>
+        )}
+
+        {onMention && (
+          <button type="button" className="btn ghost mention-btn" onClick={onMention}>💬 喺聊天室講</button>
         )}
 
         <div className="sheet-actions">

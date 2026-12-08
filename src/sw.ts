@@ -38,8 +38,10 @@ self.addEventListener('push', (event) => {
       icon: '/pwa-192.png',
       badge: '/pwa-192.png',
       tag: p.data?.tag,
+      // A newer chat message replaces the older one but should still buzz.
+      renotify: !!p.data?.tag?.startsWith('chat-'),
       data: { url: p.data?.url || '/' },
-    }),
+    } as NotificationOptions & { renotify?: boolean }),
   )
 })
 
@@ -50,7 +52,11 @@ self.addEventListener('notificationclick', (event) => {
     (async () => {
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       const open = wins.find((w) => new URL(w.url).origin === self.location.origin)
-      if (open) return open.focus()
+      if (open) {
+        const page = new URL(url, self.location.origin).searchParams.get('page')
+        if (page) open.postMessage({ type: 'open-page', page })
+        return open.focus()
+      }
       return self.clients.openWindow(url)
     })(),
   )

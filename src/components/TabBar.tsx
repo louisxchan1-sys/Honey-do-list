@@ -1,11 +1,18 @@
-export type Page = 'tasks' | 'albums'
+export type Page = 'tasks' | 'chat' | 'albums'
 
-export function TabBar({ page, onChange }: { page: Page; onChange: (p: Page) => void }) {
+export function TabBar({ page, onChange, unread }: { page: Page; onChange: (p: Page) => void; unread: number }) {
   return (
     <nav className="tabbar">
       <button className={page === 'tasks' ? 'on' : ''} onClick={() => onChange('tasks')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9" /></svg>
-        <span>家務</span>
+        <span>任務</span>
+      </button>
+      <button className={page === 'chat' ? 'on' : ''} onClick={() => onChange('chat')}>
+        <span className="tab-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z" /></svg>
+          {unread > 0 && <span className="tab-badge" aria-label={`${unread} 條未讀`}>{unread > 99 ? '99+' : unread}</span>}
+        </span>
+        <span>聊天室</span>
       </button>
       <button className={page === 'albums' ? 'on' : ''} onClick={() => onChange('albums')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 17l-5-5-9 8" /></svg>

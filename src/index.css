@@ -347,3 +347,87 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 @media (prefers-reduced-motion: reduce) {
   .urgent-pop, .urgent-pop *, .popping .check, .popping .check::after, .routine-chip.popping .routine-ring { animation: none !important; }
 }
+
+/* ---------- 聊天室 ---------- */
+.tab-icon { position: relative; display: inline-flex; }
+.tab-badge {
+  position: absolute; top: -4px; left: 15px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  border: 2px solid var(--bg); box-sizing: content-box;
+}
+.chat-page {
+  max-width: 560px; margin: 0 auto; display: flex; flex-direction: column;
+  height: var(--vvh, 100dvh); padding: env(safe-area-inset-top, 0px) 0 calc(64px + var(--safe-bottom));
+}
+body.typing .chat-page { padding-bottom: 0; }
+body.typing .tabbar { display: none; }
+.chat-top { flex: none; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.chat-list { flex: 1; overflow-y: auto; padding: 8px 14px 12px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.chat-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 60px 24px; }
+.chat-empty-icon { font-size: 44px; }
+.chat-day { text-align: center; font-size: 12px; color: var(--muted); margin: 14px 0 8px; font-weight: 600; }
+.msg { display: flex; flex-direction: column; margin: 2px 0; }
+.msg.tail { margin-bottom: 8px; }
+.msg.mine { align-items: flex-end; }
+.msg.theirs { align-items: flex-start; }
+.bubble {
+  max-width: 78%; padding: 9px 13px; border-radius: 18px; font-size: 16px; line-height: 1.4;
+  word-break: break-word; cursor: pointer; transition: transform 0.1s, box-shadow 0.15s;
+}
+.msg.mine .bubble { background: var(--brand); color: #fff; }
+.msg.theirs .bubble { background: var(--card); box-shadow: 0 1px 2px rgb(60 40 20 / 0.08); }
+.msg.mine.tail .bubble { border-bottom-right-radius: 6px; }
+.msg.theirs.tail .bubble { border-bottom-left-radius: 6px; }
+.bubble.selected { transform: scale(1.02); box-shadow: 0 4px 14px rgb(60 40 20 / 0.18); }
+.bubble.unsent { background: transparent !important; color: var(--muted) !important; border: 1.5px dashed var(--line); font-size: 14px; cursor: default; box-shadow: none !important; }
+.msg-text { white-space: pre-wrap; }
+.bubble .mention { margin: 2px 0 6px; }
+.bubble .mention + .msg-text { margin-top: 0; }
+.msg-time { font-size: 11px; color: var(--muted); margin: 3px 6px 0; }
+.msg-reacts {
+  display: flex; gap: 2px; margin-top: -6px; padding: 2px 6px; border-radius: 12px; background: var(--card);
+  border: 1px solid var(--line); font-size: 14px; position: relative; z-index: 1;
+}
+.msg.mine .msg-reacts { margin-right: 8px; }
+.msg.theirs .msg-reacts { margin-left: 8px; }
+.msg-actions {
+  display: flex; align-items: center; gap: 2px; margin-top: 6px; padding: 4px; border-radius: 999px;
+  background: var(--card); box-shadow: 0 4px 16px rgb(60 40 20 / 0.16); animation: fade 0.12s;
+}
+.msg-actions button { width: 40px; height: 40px; border-radius: 50%; font-size: 22px; }
+.msg-actions button.on { background: var(--partner-bg); }
+.msg-actions .unsend { width: auto; padding: 0 14px; font-size: 14px; font-weight: 600; color: var(--danger); border-radius: 999px; }
+.msg-actions .unsend.confirm { background: #fbe9e5; }
+
+.mention {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 200px; text-align: left; padding: 9px 10px;
+  border-radius: 12px; background: #fff; color: var(--ink); border: 1.5px solid var(--line);
+}
+.mention.gone { color: var(--muted); font-size: 14px; justify-content: center; border-style: dashed; }
+.mention-icon { font-size: 20px; flex: none; }
+.mention-body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.mention-body b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention.is-done .mention-body b { text-decoration: line-through; color: var(--muted); }
+.mention-body small { font-size: 12px; color: var(--muted); }
+.mention-status.done { color: var(--me); font-weight: 700; }
+.mention-status.overdue { color: var(--danger); font-weight: 700; }
+.mention-status.today { color: var(--brand-ink); font-weight: 700; }
+.mention-go { color: var(--muted); font-size: 20px; flex: none; }
+.mention-btn { width: 100%; }
+
+.composer { flex: none; border-top: 1px solid var(--line); background: var(--bg); padding: 8px 10px; }
+.composer-mention { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.composer-mention .mention { flex: 1; }
+.mention-x { width: 34px; height: 34px; border-radius: 50%; color: var(--muted); font-size: 16px; flex: none; }
+.composer-row { display: flex; align-items: flex-end; gap: 8px; }
+.composer-plus, .composer-send { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; }
+.composer-plus { font-size: 26px; color: var(--brand-ink); background: var(--card); border: 1.5px solid var(--line); }
+.composer-send { background: var(--brand); }
+.composer-send svg { width: 20px; height: 20px; fill: #fff; stroke: #fff; stroke-width: 1.5; stroke-linejoin: round; }
+.composer-input {
+  flex: 1; min-height: 42px; max-height: 130px; padding: 10px 14px; border-radius: 21px; resize: none;
+  border: 1.5px solid var(--line); background: var(--card); font-size: 16px; line-height: 1.3; outline: none; field-sizing: content;
+}
+.composer-input:focus { border-color: var(--brand); }
+.pick-list { display: flex; flex-direction: column; gap: 8px; }
+.pick-list > li > button { width: 100%; display: block; }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { User } from 'firebase/auth'
-import { addTask, deleteTask, markUrgentSeen, toggleTask, updateTask, useTasks } from '../lib/data'
+import { addTask, deleteTask, markUrgentSeen, toggleTask, updateTask } from '../lib/data'
 import { describeDue, todayISO } from '../lib/dates'
 import { haptic } from '../lib/haptics'
 import { notifyPartner, refreshPushToken } from '../lib/push'
@@ -43,8 +43,18 @@ function groupOpen(tasks: Task[]) {
   return groups.filter((g) => g.items.length)
 }
 
-export function Home({ user, household }: { user: User; household: Household }) {
-  const tasks = useTasks(household.id)
+interface HomeProps {
+  user: User
+  household: Household
+  tasks: Task[] | null
+  /** A task to open right away (tapped in the chat). */
+  openTask: string | null
+  onOpened: () => void
+  /** 「喺聊天室講」：帶住呢個任務去聊天室。 */
+  onMention: (taskId: string) => void
+}
+
+export function Home({ user, household, tasks, openTask, onOpened, onMention }: HomeProps) {
   const [tab, setTab] = useState<'open' | 'done'>('open')
   const [filter, setFilter] = useState<Filter>('all')
   const [editing, setEditing] = useState<Task | 'new' | null>(null)
@@ -59,6 +69,13 @@ export function Home({ user, household }: { user: User; household: Household }) 
   const partner = household.members.find((m) => m !== me)
   const hid = household.id
   const today = todayISO()
+
+  useEffect(() => {
+    if (!openTask || !tasks) return
+    const t = tasks.find((x) => x.id === openTask)
+    if (t) setEditing(t)
+    onOpened()
+  }, [openTask, tasks, onOpened])
 
   useEffect(() => {
     refreshPushToken(me).catch((e) => console.warn('push token refresh failed', e))
@@ -244,6 +261,7 @@ export function Home({ user, household }: { user: User; household: Household }) 
       {editing && (
         <TaskSheet household={household} myUid={me} task={editing === 'new' ? null : editing}
           onSave={save} onClose={() => setEditing(null)}
+          onMention={editing !== 'new' && partner ? () => { haptic('tap'); const id = editing.id; setEditing(null); onMention(id) } : undefined}
           onDelete={editing !== 'new' ? () => { haptic('tap'); fire(deleteTask(hid, editing.id)); setEditing(null) } : undefined} />
       )}
       {settings && <SettingsSheet household={household} myUid={me} onClose={() => setSettings(false)} />}

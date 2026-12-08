@@ -20,6 +20,8 @@ export interface PushMessage {
   title: string
   body: string
   tag?: string
+  /** Where tapping the notification goes, e.g. '/?page=chat'. */
+  url?: string
 }
 
 /** Send to every device a person has turned notifications on for; prune dead tokens. */
@@ -30,7 +32,7 @@ export async function pushToUser(uid: string, msg: PushMessage) {
   const res = await getMessaging(app()).sendEachForMulticast({
     tokens,
     // Data-only: our service worker (src/sw.ts) shows the notification itself.
-    data: { title: msg.title, body: msg.body, tag: msg.tag ?? '', url: '/' },
+    data: { title: msg.title, body: msg.body, tag: msg.tag ?? '', url: msg.url ?? '/' },
     webpush: { headers: { Urgency: 'high', TTL: String(60 * 60 * 24) } },
   })
   const dead = res.responses

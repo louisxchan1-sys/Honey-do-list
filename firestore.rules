@@ -66,6 +66,46 @@ service cloud.firestore {
         allow create, update: if signedIn() && isMember(hid) && validAlbum(request.resource.data);
       }
 
+      // 聊天室訊息。只可以收回自己嘅（清空內容，唔可以刪），反應每人一個，冇得改字。
+      match /messages/{mid} {
+        function validNew(m) {
+          return m.keys().hasOnly(['from', 'text', 'taskId', 'unsent', 'reactions', 'createdAt'])
+            && m.from == uid()
+            && m.text is string && m.text.size() <= 1000
+            && (m.taskId == null || (m.taskId is string && m.taskId.size() <= 64))
+            && (m.text.size() > 0 || m.taskId != null)
+            && m.unsent == false
+            && m.reactions == {}
+            && m.createdAt == request.time;
+        }
+        function isReaction() {
+          let changed = request.resource.data.reactions.diff(resource.data.reactions).affectedKeys();
+          return resource.data.unsent == false
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+            && changed.hasOnly([uid()])
+            && (!(uid() in request.resource.data.reactions)
+                || request.resource.data.reactions[uid()] in ['❤️', '👍', '😂', '😮', '😢']);
+        }
+        function isUnsend() {
+          return resource.data.from == uid()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unsent', 'text', 'taskId', 'reactions'])
+            && request.resource.data.unsent == true
+            && request.resource.data.text == ''
+            && request.resource.data.taskId == null
+            && request.resource.data.reactions == {};
+        }
+        allow read: if signedIn() && isMember(hid);
+        allow create: if signedIn() && isMember(hid) && validNew(request.resource.data);
+        allow update: if signedIn() && isMember(hid) && (isReaction() || isUnsend());
+      }
+
+      // 已讀同「正喺聊天室」：每人只寫自己嗰份。
+      match /chatRead/{memberId} {
+        allow read: if signedIn() && isMember(hid);
+        allow write: if signedIn() && isMember(hid) && memberId == uid()
+          && request.resource.data.keys().hasOnly(['readAt', 'activeAt']);
+      }
+
       // Points ledger. The app writes 'done' lines when a job is ticked and deletes
       // them when it is unticked; 'late' (overdue) lines come only from the server.
       match /points/{pid} {

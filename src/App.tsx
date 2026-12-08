@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { User } from 'firebase/auth'
 import { isConfigured } from './lib/firebase'
-import { ensureProfile, useAuthUser, useHousehold, useHouseholdId } from './lib/data'
+import type { Household } from './lib/types'
+import { ensureProfile, useAuthUser, useHousehold, useHouseholdId, useTasks } from './lib/data'
+import { unreadCount, useChatReads, useMessages } from './lib/chat'
+import { Chat } from './components/Chat'
 import { Home } from './components/Home'
 import { Onboarding } from './components/Onboarding'
 import { SignIn } from './components/SignIn'
@@ -44,7 +47,6 @@ function SignedIn({ user }: { user: User }) {
   const householdId = useHouseholdId(user.uid)
   const household = useHousehold(householdId)
   const [joinError, setJoinError] = useState('')
-  const [page, setPage] = useState<Page>('tasks')
 
   useEffect(() => {
     ensureProfile(user).catch(console.error)
@@ -53,10 +55,47 @@ function SignedIn({ user }: { user: User }) {
   if (householdId === undefined) return <Splash />
   if (householdId === null) return <Onboarding user={user} error={joinError} setError={setJoinError} />
   if (!household) return <Splash />
+  return <Pages user={user} household={household} />
+}
+
+const startPage = (): Page => (new URLSearchParams(location.search).get('page') === 'chat' ? 'chat' : 'tasks')
+
+function Pages({ user, household }: { user: User; household: Household }) {
+  const [page, setPage] = useState<Page>(startPage)
+  const hid = household.id
+  const tasks = useTasks(hid)
+  const messages = useMessages(hid)
+  const reads = useChatReads(hid)
+  /** 引用任務：由任務「喺聊天室講」帶過嚟，等緊發送。 */
+  const [mention, setMention] = useState<string | null>(null)
+  /** 由聊天室撳任務卡：轉去任務頁打開嗰個任務。 */
+  const [openTask, setOpenTask] = useState<string | null>(null)
+
+  // Tapping a chat notification while the app is open.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const onMsg = (e: MessageEvent) => { if (e.data?.type === 'open-page' && e.data.page === 'chat') setPage('chat') }
+    navigator.serviceWorker.addEventListener('message', onMsg)
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg)
+  }, [])
+  useEffect(() => {
+    if (location.search) history.replaceState(null, '', location.pathname)
+  }, [])
+
+  const unread = page === 'chat' ? 0 : unreadCount(messages, user.uid, reads[user.uid])
+
   return (
     <>
-      {page === 'tasks' ? <Home user={user} household={household} /> : <Albums user={user} household={household} />}
-      <TabBar page={page} onChange={setPage} />
+      {page === 'tasks' ? (
+        <Home user={user} household={household} tasks={tasks} openTask={openTask} onOpened={() => setOpenTask(null)}
+          onMention={(id) => { setMention(id); setPage('chat') }} />
+      ) : page === 'chat' ? (
+        <Chat user={user} household={household} messages={messages} reads={reads} tasks={tasks}
+          mention={mention} setMention={setMention} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }} />
+      ) : (
+        <Albums user={user} household={household} />
+      )}
+      <TabBar page={page} onChange={setPage} unread={unread} />
     </>
   )
 }
