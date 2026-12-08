@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
+import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { db } from './firebase'
 
 /** 'pet' = 奶油撻嘅相簿（只有一本，文件 id 固定為 'pet'）；'us' = 兩人嘅相簿。 */
@@ -54,18 +54,23 @@ export function useAlbums(hid: string) {
   return albums
 }
 
+/** 冇封面相就唔寫 cover 欄位。 */
+function withoutEmptyCover({ cover, ...rest }: AlbumInput) {
+  return cover ? { ...rest, cover } : rest
+}
+
 export function addUsAlbum(hid: string, uid: string, input: AlbumInput) {
-  return addDoc(albumsCol(hid), { ...input, category: 'us', createdBy: uid, createdAt: serverTimestamp() })
+  return addDoc(albumsCol(hid), { ...withoutEmptyCover(input), category: 'us', createdBy: uid, createdAt: serverTimestamp() })
 }
 
 export function setPetAlbum(hid: string, uid: string, input: AlbumInput) {
   return setDoc(doc(albumsCol(hid), PET_ALBUM_ID), {
-    ...input, category: 'pet', createdBy: uid, createdAt: serverTimestamp(),
+    ...withoutEmptyCover(input), category: 'pet', createdBy: uid, createdAt: serverTimestamp(),
   })
 }
 
 export function updateAlbum(hid: string, id: string, input: AlbumInput) {
-  return updateDoc(doc(albumsCol(hid), id), { ...input })
+  return updateDoc(doc(albumsCol(hid), id), { ...input, cover: input.cover || deleteField() })
 }
 
 export function deleteAlbum(hid: string, id: string) {
