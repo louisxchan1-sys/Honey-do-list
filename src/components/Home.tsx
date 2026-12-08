@@ -83,7 +83,7 @@ export function Home({ user, household }: { user: User; household: Household }) 
 
   const item = (t: Task) => (
     <TaskItem key={t.id} task={t} household={household} myUid={me}
-      onToggle={() => fire(toggleTask(hid, t, me, household.members).then(() => { if (!t.done) return notifyPartner(hid, t.id, 'completed') }))} onOpen={() => setEditing(t)} />
+      onToggle={() => fire(toggleTask(hid, t, me, household.members, tasks?.find((x) => x.id === t.nextId)).then(() => { if (!t.done) return notifyPartner(hid, t.id, 'completed') }))} onOpen={() => setEditing(t)} />
   )
 
   return (

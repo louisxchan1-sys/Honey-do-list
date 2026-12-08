@@ -17,6 +17,8 @@ import {
 } from 'firebase/firestore'
 import { auth, db } from './firebase'
 import { completionShares, doneEntryId } from './points'
+import { nextDue } from './repeat'
+import { todayISO } from './dates'
 import type { Household, PointEntry, Task, TaskInput } from './types'
 
 /* ---------- Hooks ---------- */
@@ -207,15 +209,17 @@ export function updateTask(hid: string, id: string, input: TaskInput) {
 /**
  * Tick or untick a job. Ticking writes the points it earns to the ledger in the same
  * batch; unticking deletes them again. Points stay put if the job is later edited or deleted.
+ * Ticking a repeating job also makes its next round (quietly: no 「新增」 notification);
+ * unticking takes that round back if it is still open. Returns the next round's id, if any.
  */
-export function toggleTask(hid: string, task: Task, uid: string, members: string[]) {
+export async function toggleTask(hid: string, task: Task, uid: string, members: string[], next?: Task) {
   const done = !task.done
   const batch = writeBatch(db!)
-  batch.update(doc(tasksCol(hid), task.id), {
+  const update: Record<string, unknown> = {
     done,
     doneAt: done ? serverTimestamp() : null,
     doneBy: done ? uid : null,
-  })
+  }
   if (done) {
     for (const s of completionShares(task, members, uid)) {
       batch.set(doc(pointsCol(hid), doneEntryId(task.id, s.uid)), {
@@ -227,10 +231,32 @@ export function toggleTask(hid: string, task: Task, uid: string, members: string
         at: serverTimestamp(),
       })
     }
+    if (task.repeat) {
+      const ref = doc(tasksCol(hid))
+      batch.set(ref, {
+        title: task.title,
+        note: task.note,
+        assignee: task.assignee,
+        size: task.size ?? 'm',
+        repeat: task.repeat,
+        dueDate: nextDue(task.repeat, task.dueDate, todayISO()),
+        done: false,
+        doneAt: null,
+        doneBy: null,
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+      })
+      update.nextId = ref.id
+    }
   } else {
     for (const m of members) batch.delete(doc(pointsCol(hid), doneEntryId(task.id, m)))
+    if (task.nextId) {
+      if (next && !next.done) batch.delete(doc(tasksCol(hid), task.nextId))
+      update.nextId = null
+    }
   }
-  return batch.commit()
+  batch.update(doc(tasksCol(hid), task.id), update)
+  await batch.commit()
 }
 
 export function deleteTask(hid: string, id: string) {

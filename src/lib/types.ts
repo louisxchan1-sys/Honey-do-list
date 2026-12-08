@@ -6,6 +6,12 @@ export type Assignee = string
 /** 小／中／大 — sets the job's base points (see lib/points.ts). */
 export type Size = 's' | 'm' | 'l'
 
+/** 重複：每日、每星期某幾日（0＝日…6＝六）、每月某號（月尾不足就用最後一日）。 */
+export type Repeat =
+  | { freq: 'daily' }
+  | { freq: 'weekly'; days: number[] }
+  | { freq: 'monthly'; day: number }
+
 export interface Household {
   id: string
   members: string[]
@@ -26,6 +32,10 @@ export interface Task {
   size?: Size
   /** Local date as YYYY-MM-DD, or null for no due date. */
   dueDate: string | null
+  /** Missing or null = 不重複. A repeating job always has a due date. */
+  repeat?: Repeat | null
+  /** Set when a repeating job is ticked: the id of the next round it made. */
+  nextId?: string | null
   done: boolean
   doneAt: Timestamp | null
   doneBy: string | null
@@ -33,7 +43,7 @@ export interface Task {
   createdAt: Timestamp | null
 }
 
-export type TaskInput = Pick<Task, 'title' | 'note' | 'assignee' | 'dueDate'> & { size: Size }
+export type TaskInput = Pick<Task, 'title' | 'note' | 'assignee' | 'dueDate'> & { size: Size; repeat: Repeat | null }
 
 /**
  * One line of the points ledger: households/{hid}/points/{id}.

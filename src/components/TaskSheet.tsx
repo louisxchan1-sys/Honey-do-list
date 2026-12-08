@@ -1,7 +1,19 @@
 import { useState, type FormEvent } from 'react'
-import type { Household, Size, Task, TaskInput } from '../lib/types'
+import type { Household, Repeat, Size, Task, TaskInput } from '../lib/types'
 import { SIZE_LABEL, SIZE_POINTS } from '../lib/points'
 import { todayISO } from '../lib/dates'
+import { firstOnOrAfter, WEEKDAY_SHORT } from '../lib/repeat'
+
+type Freq = 'none' | Repeat['freq']
+const FREQS: { value: Freq; label: string }[] = [
+  { value: 'none', label: '不重複' },
+  { value: 'daily', label: '每日' },
+  { value: 'weekly', label: '每星期' },
+  { value: 'monthly', label: '每月' },
+]
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]
+const weekdayOf = (iso: string) => new Date(iso + 'T00:00:00').getDay()
+const dayOf = (iso: string) => Number(iso.slice(8, 10))
 
 interface Props {
   household: Household
@@ -18,6 +30,32 @@ export function TaskSheet({ household, myUid, task, onSave, onDelete, onClose }:
   const [assignee, setAssignee] = useState(task?.assignee ?? myUid)
   const [dueDate, setDueDate] = useState<string>(task?.dueDate ?? '')
   const [size, setSize] = useState<Size>(task?.size ?? 'm')
+  const [repeat, setRepeat] = useState<Repeat | null>(task?.repeat ?? null)
+
+  /** Changing the rule moves the due date to its first day from today. */
+  function changeRepeat(r: Repeat | null) {
+    setRepeat(r)
+    if (r) setDueDate(firstOnOrAfter(r, todayISO()))
+  }
+  function pickFreq(f: Freq) {
+    const base = dueDate || todayISO()
+    changeRepeat(
+      f === 'none' ? null
+      : f === 'daily' ? { freq: 'daily' }
+      : f === 'weekly' ? { freq: 'weekly', days: repeat?.freq === 'weekly' ? repeat.days : [weekdayOf(base)] }
+      : { freq: 'monthly', day: dayOf(base) },
+    )
+  }
+  function toggleDay(d: number) {
+    if (repeat?.freq !== 'weekly') return
+    const days = repeat.days.includes(d) ? repeat.days.filter((x) => x !== d) : [...repeat.days, d]
+    if (days.length) changeRepeat({ freq: 'weekly', days })
+  }
+  function pickDate(iso: string) {
+    setDueDate(iso)
+    if (!iso) setRepeat(null) // a repeating job needs a due date
+    else if (repeat?.freq === 'monthly') setRepeat({ freq: 'monthly', day: dayOf(iso) })
+  }
 
   const partner = household.members.find((m) => m !== myUid)
   const options: { value: string; label: string }[] = [
@@ -29,7 +67,8 @@ export function TaskSheet({ household, myUid, task, onSave, onDelete, onClose }:
   function submit(e: FormEvent) {
     e.preventDefault()
     if (!title.trim()) return
-    onSave({ title: title.trim(), note: note.trim(), assignee, size, dueDate: dueDate || null })
+    const due = dueDate || (repeat ? firstOnOrAfter(repeat, todayISO()) : null)
+    onSave({ title: title.trim(), note: note.trim(), assignee, size, dueDate: due, repeat })
   }
 
   const quick = [
@@ -70,13 +109,35 @@ export function TaskSheet({ household, myUid, task, onSave, onDelete, onClose }:
         <div className="chips">
           {quick.map((q) => (
             <button type="button" key={q.label} className={`chip ${dueDate === q.value ? 'on' : ''}`}
-              onClick={() => setDueDate(q.value)}>{q.label}</button>
+              onClick={() => pickDate(q.value)}>{q.label}</button>
           ))}
-          <button type="button" className={`chip ${dueDate === '' ? 'on' : ''}`} onClick={() => setDueDate('')}>
+          <button type="button" className={`chip ${dueDate === '' ? 'on' : ''}`} onClick={() => pickDate('')}>
             不設定
           </button>
         </div>
-        <input className="field" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+        <input className="field" type="date" value={dueDate} onChange={(e) => pickDate(e.target.value)} />
+
+        <label className="label">重複</label>
+        <div className="segmented">
+          {FREQS.map((f) => (
+            <button type="button" key={f.value} className={(repeat?.freq ?? 'none') === f.value ? 'on' : ''}
+              onClick={() => pickFreq(f.value)}>{f.label}</button>
+          ))}
+        </div>
+        {repeat?.freq === 'weekly' && (
+          <div className="chips weekdays">
+            {WEEK_ORDER.map((d) => (
+              <button type="button" key={d} className={`chip ${repeat.days.includes(d) ? 'on' : ''}`}
+                onClick={() => toggleDay(d)} aria-label={`星期${WEEKDAY_SHORT[d]}`}>{WEEKDAY_SHORT[d]}</button>
+            ))}
+          </div>
+        )}
+        {repeat && (
+          <p className="muted small repeat-hint">
+            {repeat.freq === 'monthly' ? `每月 ${repeat.day} 號（跟到期日）。` : ''}
+            剔完成就自動出下一期；刪除或改做「不重複」就停。
+          </p>
+        )}
 
         <div className="sheet-actions">
           {onDelete && <button type="button" className="btn danger" onClick={onDelete}>刪除</button>}
