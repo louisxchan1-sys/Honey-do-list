@@ -3,6 +3,11 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
+    function validTogether(t) {
+      return t is map && t.keys().hasOnly(['startDate', 'photo'])
+        && (t.startDate == null || (t.startDate is string && t.startDate.size() == 10))
+        && (t.photo == null || (t.photo is string && t.photo.size() < 300000));
+    }
     function isMember(hid) {
       return uid() in get(/databases/$(database)/documents/households/$(hid)).data.members;
     }
@@ -26,9 +31,11 @@ service cloud.firestore {
 
       allow create: if signedIn() && request.resource.data.members == [uid()];
 
-      // Members may rename themselves / each other, and rename the level titles.
+      // Members may rename themselves / each other, rename the level titles,
+      // and set 「在一起」日子同合照.
       allow update: if signedIn() && uid() in resource.data.members
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberNames', 'levelTitles']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberNames', 'levelTitles', 'together'])
+        && (!('together' in request.resource.data) || validTogether(request.resource.data.together));
 
       // A second person joins with the invite code (max two members).
       allow update: if signedIn()
@@ -41,6 +48,21 @@ service cloud.firestore {
 
       match /tasks/{taskId} {
         allow read, write: if signedIn() && isMember(hid);
+      }
+
+      // 相簿入口：Google 相簿共享連結。'pet' 係奶油撻嗰本（固定 id），其餘係兩人嘅相簿。
+      match /albums/{albumId} {
+        function validAlbum(a) {
+          return a.keys().hasOnly(['category', 'name', 'emoji', 'color', 'url', 'createdBy', 'createdAt'])
+            && a.category == (albumId == 'pet' ? 'pet' : 'us')
+            && a.name is string && a.name.size() > 0 && a.name.size() <= 40
+            && a.emoji is string && a.emoji.size() <= 16
+            && a.color is string && a.color.size() <= 16
+            && a.url is string && a.url.size() <= 500
+            && a.url.matches('https://(photos[.]app[.]goo[.]gl|photos[.]google[.]com)/.*');
+        }
+        allow read, delete: if signedIn() && isMember(hid);
+        allow create, update: if signedIn() && isMember(hid) && validAlbum(request.resource.data);
       }
 
       // Points ledger. The app writes 'done' lines when a job is ticked and deletes

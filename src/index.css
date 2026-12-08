@@ -219,3 +219,38 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 @keyframes drop { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 0; transform: translateY(380px) rotate(540deg); } }
 @keyframes pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .levelup, .levelup-backdrop, .confetti i, .bar > span { animation: none; transition: none; } }
+/* ---------- Bottom tab bar ---------- */
+.app { padding-bottom: calc(170px + var(--safe-bottom)); }
+.fab { bottom: calc(88px + var(--safe-bottom)); }
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center;
+  background: rgb(251 246 239 / 0.94); backdrop-filter: blur(10px); border-top: 1px solid var(--line);
+  padding: 6px 0 calc(6px + var(--safe-bottom));
+}
+.tabbar button {
+  flex: 1; max-width: 200px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 0;
+}
+.tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar button.on { color: var(--brand-ink); }
+
+/* ---------- Albums ---------- */
+.icon-btn.add { font-size: 28px; color: var(--brand-ink); }
+.albums { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.albums.pet { grid-template-columns: 1fr; }
+.album { position: relative; background: var(--card); border-radius: var(--radius); box-shadow: 0 1px 2px rgb(60 40 20 / 0.06); overflow: hidden; }
+.album-open { display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+.album-cover { display: grid; place-items: center; aspect-ratio: 4 / 3; font-size: 44px; color: #fff; }
+.albums.pet .album-cover { aspect-ratio: 16 / 7; font-size: 56px; }
+.album-name { padding: 10px 40px 12px 12px; font-weight: 600; font-size: 15px; word-break: break-word; }
+.album-edit { position: absolute; right: 4px; bottom: 4px; width: 36px; height: 36px; border-radius: 50%; font-size: 20px; color: var(--muted); }
+.album-placeholder {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--radius);
+  border: 1.5px dashed var(--brand); color: var(--brand-ink); font-weight: 600; text-align: left;
+}
+.album-placeholder .album-cover { width: 56px; aspect-ratio: 1; border-radius: 12px; background: #fbe9e5; font-size: 28px; }
+.chip.emoji { font-size: 20px; padding: 0 10px; }
+.swatches { display: flex; gap: 10px; }
+.swatch { width: 34px; height: 34px; border-radius: 50%; border: 3px solid transparent; }
+.swatch.on { border-color: var(--ink); }
+.confirm { display: flex; flex-direction: column; gap: 4px; background: #fbe9e5; padding: 12px; border-radius: 12px; }
