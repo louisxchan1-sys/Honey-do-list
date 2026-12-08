@@ -6,7 +6,7 @@ const HINT: Record<PushState, string> = {
   'needs-home-screen': 'iPhone 要先用 Safari「分享 → 加入主畫面」，再從主畫面打開才可開啟通知。',
   'not-configured': '通知尚未設定好（缺少推送金鑰）。',
   denied: '通知已被封鎖，請到手機「設定 → 通知 → Honey-do」重新允許。',
-  off: '有新家務指派給你、對方完成事項，以及每朝 8 點到期提醒。',
+  off: '對方新增或指派事項、對方完成事項，以及每朝 8 點到期提醒。',
   on: '這部裝置會收到通知。',
 }
 

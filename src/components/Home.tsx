@@ -65,7 +65,7 @@ export function Home({ user, household }: { user: User; household: Household }) 
   function save(input: TaskInput) {
     const forPartner = input.assignee !== me
     if (editing === 'new') {
-      fire(addTask(hid, me, input).then((ref) => { if (forPartner) return notifyPartner(hid, ref.id, 'assigned') }))
+      fire(addTask(hid, me, input).then((ref) => notifyPartner(hid, ref.id, 'created')))
     } else if (editing) {
       const id = editing.id
       const reassigned = forPartner && editing.assignee !== input.assignee

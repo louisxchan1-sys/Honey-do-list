@@ -65,7 +65,7 @@ export async function refreshPushToken(uid: string) {
 }
 
 /** Ask the server to tell the partner. Best effort: a failed notification never blocks the app. */
-export function notifyPartner(householdId: string, taskId: string, kind: 'assigned' | 'completed') {
+export function notifyPartner(householdId: string, taskId: string, kind: 'created' | 'assigned' | 'completed') {
   return callNotify({ householdId, taskId, kind })
 }
 

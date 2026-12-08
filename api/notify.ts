@@ -1,6 +1,6 @@
 import { adminAuth, adminDb, dueLabel, pushToUser, type PushMessage } from './_lib/admin.js'
 
-type Kind = 'assigned' | 'completed' | 'test'
+type Kind = 'created' | 'assigned' | 'completed' | 'test'
 
 /**
  * POST /api/notify  { householdId, taskId, kind }  with  Authorization: Bearer <Firebase ID token>
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     const sent = await pushToUser(uid, { title: 'Honey-do 通知已開啟 🔔', body: '之後有新家務或對方完成，會喺度通知你。', tag: 'test' })
     return Response.json({ sent })
   }
-  if (!householdId || !taskId || (kind !== 'assigned' && kind !== 'completed')) {
+  if (!householdId || !taskId || (kind !== 'created' && kind !== 'assigned' && kind !== 'completed')) {
     return Response.json({ error: 'bad request' }, { status: 400 })
   }
 
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
 
 /** Decide what (if anything) the partner should hear about this task. */
 export function buildMessage(
-  kind: 'assigned' | 'completed',
+  kind: 'created' | 'assigned' | 'completed',
   taskId: string,
   task: Record<string, any>,
   uid: string,
@@ -57,12 +57,16 @@ export function buildMessage(
   actor: string,
 ): PushMessage | null {
   let msg: PushMessage | null = null
-  if (kind === 'assigned' && !task.done && (task.assignee === partner || task.assignee === 'both')) {
-    const label = task.dueDate ? dueLabel(task.dueDate) : ''
-    const due = !label ? '' : label === '已過期' ? '・已過期' : `・${label}到期`
+  const label = task.dueDate ? dueLabel(task.dueDate) : ''
+  const due = !label ? '' : label === '已過期' ? '・已過期' : `・${label}到期`
+  if (kind === 'created' && !task.done && task.createdBy === uid) {
+    // Every new task is news to the partner, whoever it is for.
+    const who = task.assignee === partner ? '交咗俾你' : task.assignee === 'both' ? '新增咗一齊做嘅事' : '新增咗自己要做嘅事'
+    msg = { title: `📋 ${task.title}`, body: `${actor} ${who}${due}`, tag: `task-${taskId}` }
+  } else if (kind === 'assigned' && !task.done && (task.assignee === partner || task.assignee === 'both')) {
     msg = {
       title: `📋 ${task.title}`,
-      body: task.assignee === 'both' ? `${actor} 新增咗一齊做嘅事${due}` : `${actor} 交咗俾你${due}`,
+      body: task.assignee === 'both' ? `${actor} 改咗做一齊做${due}` : `${actor} 交咗俾你${due}`,
       tag: `task-${taskId}`,
     }
   } else if (kind === 'completed' && task.done && task.doneBy === uid) {

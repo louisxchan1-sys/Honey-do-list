@@ -41,7 +41,7 @@
 
 ## 四、開啟通知（一次性設定）
 
-會通知：對方指派事項給你（或新增「一齊」事項）、對方完成事項、每朝 8 點（香港時間）今日到期／已過期摘要。用 FCM Web Push＋Vercel 免費 API 及 Cron，毋須升級 Firebase Blaze。
+會通知：對方新增任何事項、改派事項給你、對方完成事項、每朝 8 點（香港時間）今日到期／已過期摘要。用 FCM Web Push＋Vercel 免費 API 及 Cron，毋須升級 Firebase Blaze。
 
 1. Firebase → 專案設定 →「Cloud Messaging」→「網路設定」→「網路推播憑證」→「產生金鑰組」，複製金鑰。
 2. Firebase → 專案設定 →「服務帳戶」→「產生新的私密金鑰」，下載 JSON 檔（保密，勿上載 GitHub）。
