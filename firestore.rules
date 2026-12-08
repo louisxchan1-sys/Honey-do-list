@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function isMember(hid) {
+      return uid() in get(/databases/$(database)/documents/households/$(hid)).data.members;
+    }
+
+    // Each person's own profile: which household they belong to.
+    match /users/{userId} {
+      allow read, write: if signedIn() && uid() == userId;
+    }
+
+    // Invite code -> household. Can be fetched by code, never listed.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.createdBy == uid()
+        && getAfter(/databases/$(database)/documents/households/$(request.resource.data.householdId))
+             .data.members == [uid()];
+    }
+
+    match /households/{hid} {
+      allow read: if signedIn() && uid() in resource.data.members;
+
+      allow create: if signedIn() && request.resource.data.members == [uid()];
+
+      // Members may rename themselves / each other.
+      allow update: if signedIn() && uid() in resource.data.members
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberNames']);
+
+      // A second person joins with the invite code (max two members).
+      allow update: if signedIn()
+        && !(uid() in resource.data.members)
+        && resource.data.members.size() < 2
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'memberNames'])
+        && request.resource.data.members == resource.data.members.concat([uid()])
+        && request.resource.data.memberNames.diff(resource.data.memberNames).affectedKeys().hasOnly([uid()])
+        && getAfter(/databases/$(database)/documents/users/$(uid())).data.joinCode == resource.data.inviteCode;
+
+      match /tasks/{taskId} {
+        allow read, write: if signedIn() && isMember(hid);
+      }
+    }
+  }
+}
