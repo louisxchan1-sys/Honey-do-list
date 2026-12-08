@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { User } from 'firebase/auth'
-import { addTask, deleteTask, toggleTask, updateTask, useTasks } from '../lib/data'
+import { addTask, deleteTask, toggleTask, updateTask, usePoints, useTasks } from '../lib/data'
+import { scores as computeScores } from '../lib/points'
 import { todayISO } from '../lib/dates'
 import { notifyPartner, refreshPushToken } from '../lib/push'
 import type { Household, Task, TaskInput } from '../lib/types'
 import { Logo } from './Logo'
+import { LevelUp, Scoreboard, useLevelUps } from './Scoreboard'
 import { SettingsSheet } from './SettingsSheet'
 import { TaskItem } from './TaskItem'
 import { TaskSheet } from './TaskSheet'
@@ -41,6 +43,10 @@ export function Home({ user, household }: { user: User; household: Household }) 
   const [editing, setEditing] = useState<Task | 'new' | null>(null)
   const [settings, setSettings] = useState(false)
 
+  const entries = usePoints(household.id)
+  const scores = useMemo(() => (entries ? computeScores(entries, household.members) : null), [entries, household.members])
+  const { levelUp, dismiss } = useLevelUps(household, scores)
+
   const me = user.uid
   const partner = household.members.find((m) => m !== me)
   const hid = household.id
@@ -76,7 +82,7 @@ export function Home({ user, household }: { user: User; household: Household }) 
 
   const item = (t: Task) => (
     <TaskItem key={t.id} task={t} household={household} myUid={me}
-      onToggle={() => fire(toggleTask(hid, t, me).then(() => { if (!t.done) return notifyPartner(hid, t.id, 'completed') }))} onOpen={() => setEditing(t)} />
+      onToggle={() => fire(toggleTask(hid, t, me, household.members).then(() => { if (!t.done) return notifyPartner(hid, t.id, 'completed') }))} onOpen={() => setEditing(t)} />
   )
 
   return (
@@ -93,6 +99,8 @@ export function Home({ user, household }: { user: User; household: Household }) 
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" /></svg>
         </button>
       </header>
+
+      {scores && <Scoreboard household={household} myUid={me} scores={scores} />}
 
       {!partner && (
         <button className="banner" onClick={() => setSettings(true)}>
@@ -143,6 +151,7 @@ export function Home({ user, household }: { user: User; household: Household }) 
           onSave={save} onClose={() => setEditing(null)}
           onDelete={editing !== 'new' ? () => { fire(deleteTask(hid, editing.id)); setEditing(null) } : undefined} />
       )}
+      {levelUp && <LevelUp {...levelUp} onClose={dismiss} />}
       {settings && <SettingsSheet household={household} myUid={me} onClose={() => setSettings(false)} />}
     </div>
   )

@@ -3,11 +3,16 @@ import type { Timestamp } from 'firebase/firestore'
 /** 'both' means the job belongs to both people. Otherwise a member uid. */
 export type Assignee = string
 
+/** 小／中／大 — sets the job's base points (see lib/points.ts). */
+export type Size = 's' | 'm' | 'l'
+
 export interface Household {
   id: string
   members: string[]
   memberNames: Record<string, string>
   inviteCode: string
+  /** Custom titles for LV1–LV10; falls back to DEFAULT_TITLES. */
+  levelTitles?: string[]
 }
 
 export interface Task {
@@ -15,6 +20,8 @@ export interface Task {
   title: string
   note: string
   assignee: Assignee
+  /** Missing on jobs made before points existed: counts as 中. */
+  size?: Size
   /** Local date as YYYY-MM-DD, or null for no due date. */
   dueDate: string | null
   done: boolean
@@ -24,4 +31,20 @@ export interface Task {
   createdAt: Timestamp | null
 }
 
-export type TaskInput = Pick<Task, 'title' | 'note' | 'assignee' | 'dueDate'>
+export type TaskInput = Pick<Task, 'title' | 'note' | 'assignee' | 'dueDate'> & { size: Size }
+
+/**
+ * One line of the points ledger: households/{hid}/points/{id}.
+ * 'done' lines are written by the app when a job is ticked (deleted again if unticked);
+ * 'late' lines are written by the server when a job goes past its due date.
+ */
+export interface PointEntry {
+  id: string
+  uid: string
+  amount: number
+  kind: 'done' | 'late'
+  taskId: string
+  title: string
+  /** Milliseconds; pending local writes are estimated. */
+  at: number
+}
