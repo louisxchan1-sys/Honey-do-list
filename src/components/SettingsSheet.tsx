@@ -3,6 +3,7 @@ import { signOut } from 'firebase/auth'
 import { auth } from '../lib/firebase'
 import { renameMember } from '../lib/data'
 import type { Household } from '../lib/types'
+import { NotificationSetting } from './NotificationSetting'
 
 export function SettingsSheet({ household, myUid, onClose }: { household: Household; myUid: string; onClose: () => void }) {
   const [name, setName] = useState(household.memberNames[myUid] ?? '')
@@ -37,6 +38,8 @@ export function SettingsSheet({ household, myUid, onClose }: { household: Househ
             <p className="muted small">{copied ? '已複製' : '按一下複製'}</p>
           </div>
         )}
+
+        <NotificationSetting myUid={myUid} />
 
         <div className="sheet-actions">
           <button className="btn danger" onClick={() => signOut(auth!)}>登出</button>

@@ -1,0 +1,58 @@
+import { useEffect, useState } from 'react'
+import { disablePush, enablePush, getPushState, sendTestPush, type PushState } from '../lib/push'
+
+const HINT: Record<PushState, string> = {
+  unsupported: '這個瀏覽器不支援通知。',
+  'needs-home-screen': 'iPhone 要先用 Safari「分享 → 加入主畫面」，再從主畫面打開才可開啟通知。',
+  'not-configured': '通知尚未設定好（缺少推送金鑰）。',
+  denied: '通知已被封鎖，請到手機「設定 → 通知 → Honey-do」重新允許。',
+  off: '有新家務指派給你、對方完成事項，以及每朝 8 點到期提醒。',
+  on: '這部裝置會收到通知。',
+}
+
+/** Per-device switch: each phone that should buzz turns it on once. */
+export function NotificationSetting({ myUid }: { myUid: string }) {
+  const [state, setState] = useState<PushState | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    getPushState().then(setState)
+  }, [])
+
+  async function toggle() {
+    setBusy(true)
+    setError('')
+    try {
+      if (state === 'on') setState(await disablePush(myUid))
+      else {
+        const next = await enablePush(myUid)
+        setState(next)
+        if (next === 'on') await sendTestPush()
+      }
+    } catch (e) {
+      console.error(e)
+      setError('開啟失敗，請稍後再試。')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!state) return null
+  const canToggle = state === 'on' || state === 'off'
+
+  return (
+    <>
+      <label className="label">通知</label>
+      <div className="row">
+        <p className="muted small" style={{ flex: 1, margin: 0 }}>{HINT[state]}</p>
+        {canToggle && (
+          <button className={`btn ${state === 'on' ? 'ghost' : 'primary'}`} disabled={busy} onClick={toggle}>
+            {busy ? '…' : state === 'on' ? '關閉' : '開啟'}
+          </button>
+        )}
+      </div>
+      {error && <p className="error small">{error}</p>}
+    </>
+  )
+}
