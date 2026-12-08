@@ -3,6 +3,11 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
+    function validTogether(t) {
+      return t is map && t.keys().hasOnly(['startDate', 'photo'])
+        && (t.startDate == null || (t.startDate is string && t.startDate.size() == 10))
+        && (t.photo == null || (t.photo is string && t.photo.size() < 300000));
+    }
     function isMember(hid) {
       return uid() in get(/databases/$(database)/documents/households/$(hid)).data.members;
     }
@@ -26,9 +31,10 @@ service cloud.firestore {
 
       allow create: if signedIn() && request.resource.data.members == [uid()];
 
-      // Members may rename themselves / each other.
+      // Members may rename themselves / each other, and set 「在一起」日子同合照.
       allow update: if signedIn() && uid() in resource.data.members
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberNames']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberNames', 'together'])
+        && (!('together' in request.resource.data) || validTogether(request.resource.data.together));
 
       // A second person joins with the invite code (max two members).
       allow update: if signedIn()

@@ -142,6 +142,11 @@ export async function renameMember(householdId: string, uid: string, name: strin
   await updateDoc(doc(db, 'households', householdId), { [`memberNames.${uid}`]: name.trim() })
 }
 
+export async function setTogether(householdId: string, together: { startDate: string | null; photo: string | null }) {
+  if (!db) return
+  await updateDoc(doc(db, 'households', householdId), { together })
+}
+
 export async function ensureProfile(user: User) {
   if (!db) return
   await setDoc(doc(db, 'users', user.uid), { email: user.email ?? null }, { merge: true })

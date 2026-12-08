@@ -8,6 +8,8 @@ export interface Household {
   members: string[]
   memberNames: Record<string, string>
   inviteCode: string
+  /** 「我們已經在一起 N 天」：開始日（YYYY-MM-DD）同合照（JPEG data URL）。 */
+  together?: { startDate: string | null; photo: string | null }
 }
 
 export interface Task {
