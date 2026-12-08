@@ -16,10 +16,9 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { auth, db } from './firebase'
-import { completionShares, doneEntryId } from './points'
 import { nextDue } from './repeat'
 import { todayISO } from './dates'
-import type { Household, PointEntry, Task, TaskInput } from './types'
+import type { Household, Task, TaskInput } from './types'
 
 /* ---------- Hooks ---------- */
 
@@ -98,28 +97,6 @@ export function useTasks(householdId: string | null | undefined) {
   return tasks
 }
 
-export function usePoints(householdId: string | null | undefined) {
-  const [entries, setEntries] = useState<PointEntry[] | null>(null)
-  useEffect(() => {
-    if (!db || !householdId) return
-    return listenWithRetry((onError) =>
-      onSnapshot(
-        collection(db!, 'households', householdId, 'points'),
-        { includeMetadataChanges: true },
-        (snap) =>
-          setEntries(
-            snap.docs.map((d) => {
-              const data = d.data({ serverTimestamps: 'estimate' })
-              return { ...data, id: d.id, at: data.at?.toMillis?.() ?? Date.now() } as PointEntry
-            }),
-          ),
-        onError,
-      ),
-    )
-  }, [householdId])
-  return entries
-}
-
 /* ---------- Household ---------- */
 
 function newInviteCode() {
@@ -172,11 +149,6 @@ export async function setTogether(householdId: string, together: { startDate: st
   await updateDoc(doc(db, 'households', householdId), { together })
 }
 
-export async function saveLevelTitles(householdId: string, titles: string[]) {
-  if (!db) return
-  await updateDoc(doc(db, 'households', householdId), { levelTitles: titles.map((t) => t.trim().slice(0, 20)) })
-}
-
 export async function ensureProfile(user: User) {
   if (!db) return
   await setDoc(doc(db, 'users', user.uid), { email: user.email ?? null }, { merge: true })
@@ -189,11 +161,11 @@ export function displayName(user: User) {
 /* ---------- Tasks ---------- */
 
 const tasksCol = (hid: string) => collection(db!, 'households', hid, 'tasks')
-const pointsCol = (hid: string) => collection(db!, 'households', hid, 'points')
 
 export function addTask(hid: string, uid: string, input: TaskInput) {
   return addDoc(tasksCol(hid), {
     ...input,
+    seenBy: [uid],
     done: false,
     doneAt: null,
     doneBy: null,
@@ -202,17 +174,22 @@ export function addTask(hid: string, uid: string, input: TaskInput) {
   })
 }
 
-export function updateTask(hid: string, id: string, input: TaskInput) {
-  return updateDoc(doc(tasksCol(hid), id), { ...input })
+export function updateTask(hid: string, id: string, input: TaskInput, uid: string, wasUrgent: boolean) {
+  // Turning a job urgent makes it pop up again for the partner.
+  return updateDoc(doc(tasksCol(hid), id), { ...input, ...(input.urgent && !wasUrgent ? { seenBy: [uid] } : {}) })
+}
+
+/** The urgent pop-up has been shown to this person: never show it again for this job. */
+export function markUrgentSeen(hid: string, id: string, uid: string) {
+  return updateDoc(doc(tasksCol(hid), id), { seenBy: arrayUnion(uid) })
 }
 
 /**
- * Tick or untick a job. Ticking writes the points it earns to the ledger in the same
- * batch; unticking deletes them again. Points stay put if the job is later edited or deleted.
+ * Tick or untick a job.
  * Ticking a repeating job also makes its next round (quietly: no 「新增」 notification);
  * unticking takes that round back if it is still open. Returns the next round's id, if any.
  */
-export async function toggleTask(hid: string, task: Task, uid: string, members: string[], next?: Task) {
+export async function toggleTask(hid: string, task: Task, uid: string, next?: Task) {
   const done = !task.done
   const batch = writeBatch(db!)
   const update: Record<string, unknown> = {
@@ -221,23 +198,12 @@ export async function toggleTask(hid: string, task: Task, uid: string, members: 
     doneBy: done ? uid : null,
   }
   if (done) {
-    for (const s of completionShares(task, members, uid)) {
-      batch.set(doc(pointsCol(hid), doneEntryId(task.id, s.uid)), {
-        uid: s.uid,
-        amount: s.amount,
-        kind: 'done',
-        taskId: task.id,
-        title: task.title,
-        at: serverTimestamp(),
-      })
-    }
     if (task.repeat) {
       const ref = doc(tasksCol(hid))
       batch.set(ref, {
         title: task.title,
         note: task.note,
         assignee: task.assignee,
-        size: task.size ?? 'm',
         repeat: task.repeat,
         dueDate: nextDue(task.repeat, task.dueDate, todayISO()),
         done: false,
@@ -249,7 +215,6 @@ export async function toggleTask(hid: string, task: Task, uid: string, members: 
       update.nextId = ref.id
     }
   } else {
-    for (const m of members) batch.delete(doc(pointsCol(hid), doneEntryId(task.id, m)))
     if (task.nextId) {
       if (next && !next.done) batch.delete(doc(tasksCol(hid), task.nextId))
       update.nextId = null

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import type { Household, Repeat, Size, Task, TaskInput } from '../lib/types'
-import { SIZE_LABEL, SIZE_POINTS } from '../lib/points'
+import type { Household, Repeat, Task, TaskInput } from '../lib/types'
+import { haptic } from '../lib/haptics'
 import { todayISO } from '../lib/dates'
 import { firstOnOrAfter, WEEKDAY_SHORT } from '../lib/repeat'
 
@@ -29,7 +29,7 @@ export function TaskSheet({ household, myUid, task, onSave, onDelete, onClose }:
   const [note, setNote] = useState(task?.note ?? '')
   const [assignee, setAssignee] = useState(task?.assignee ?? myUid)
   const [dueDate, setDueDate] = useState<string>(task?.dueDate ?? '')
-  const [size, setSize] = useState<Size>(task?.size ?? 'm')
+  const [urgent, setUrgent] = useState(task?.urgent ?? false)
   const [repeat, setRepeat] = useState<Repeat | null>(task?.repeat ?? null)
 
   /** Changing the rule moves the due date to its first day from today. */
@@ -68,7 +68,7 @@ export function TaskSheet({ household, myUid, task, onSave, onDelete, onClose }:
     e.preventDefault()
     if (!title.trim()) return
     const due = dueDate || (repeat ? firstOnOrAfter(repeat, todayISO()) : null)
-    onSave({ title: title.trim(), note: note.trim(), assignee, size, dueDate: due, repeat })
+    onSave({ title: title.trim(), note: note.trim(), assignee, urgent, dueDate: due, repeat })
   }
 
   const quick = [
@@ -96,14 +96,12 @@ export function TaskSheet({ household, myUid, task, onSave, onDelete, onClose }:
           ))}
         </div>
 
-        <label className="label">大小{task?.done ? '（已完成，分數已鎖定）' : ''}</label>
-        <div className="segmented">
-          {(['s', 'm', 'l'] as Size[]).map((k) => (
-            <button type="button" key={k} className={size === k ? 'on' : ''} onClick={() => setSize(k)}>
-              {SIZE_LABEL[k]} <span className="seg-sub">{SIZE_POINTS[k]} 分</span>
-            </button>
-          ))}
-        </div>
+        <button type="button" className={`urgent-toggle ${urgent ? 'on' : ''}`} aria-pressed={urgent}
+          onClick={() => { haptic(urgent ? 'tap' : 'alert'); setUrgent(!urgent) }}>
+          <span className="urgent-icon">🚨</span>
+          <span className="urgent-text"><b>緊急任務</b><small>對方下次打開 app 會即刻彈出提示</small></span>
+          <span className="switch" />
+        </button>
 
         <label className="label">到期日</label>
         <div className="chips">
