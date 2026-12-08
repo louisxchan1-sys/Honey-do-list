@@ -1,0 +1,71 @@
+import { useEffect, useState } from 'react'
+import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
+import { db } from './firebase'
+
+/** 'pet' = 奶油撻嘅相簿（只有一本，文件 id 固定為 'pet'）；'us' = 兩人嘅相簿。 */
+export type AlbumCategory = 'pet' | 'us'
+
+export interface Album {
+  id: string
+  category: AlbumCategory
+  name: string
+  emoji: string
+  color: string
+  /** Google 相簿共享連結 */
+  url: string
+  createdBy: string
+  createdAt: { toMillis(): number } | null
+}
+
+export type AlbumInput = Pick<Album, 'name' | 'emoji' | 'color' | 'url'>
+
+export const PET_ALBUM_ID = 'pet'
+export const PET_NAME = '奶油撻'
+
+export const ALBUM_COLORS = ['#e2725b', '#e8a33d', '#5f9471', '#4f86b8', '#8a6bb8', '#c2607e']
+
+/** 只接受 Google 相簿嘅分享連結。 */
+export function isGooglePhotosUrl(raw: string) {
+  try {
+    const u = new URL(raw.trim())
+    if (u.protocol !== 'https:') return false
+    return u.hostname === 'photos.app.goo.gl' || u.hostname === 'photos.google.com'
+  } catch {
+    return false
+  }
+}
+
+const albumsCol = (hid: string) => collection(db!, 'households', hid, 'albums')
+
+export function useAlbums(hid: string) {
+  const [albums, setAlbums] = useState<Album[] | null>(null)
+  useEffect(() => {
+    if (!db) return
+    const q = query(albumsCol(hid), orderBy('createdAt', 'desc'))
+    return onSnapshot(
+      q,
+      { includeMetadataChanges: true },
+      (snap) => setAlbums(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Album)),
+      (e) => console.error('albums listener', e),
+    )
+  }, [hid])
+  return albums
+}
+
+export function addUsAlbum(hid: string, uid: string, input: AlbumInput) {
+  return addDoc(albumsCol(hid), { ...input, category: 'us', createdBy: uid, createdAt: serverTimestamp() })
+}
+
+export function setPetAlbum(hid: string, uid: string, input: AlbumInput) {
+  return setDoc(doc(albumsCol(hid), PET_ALBUM_ID), {
+    ...input, category: 'pet', createdBy: uid, createdAt: serverTimestamp(),
+  })
+}
+
+export function updateAlbum(hid: string, id: string, input: AlbumInput) {
+  return updateDoc(doc(albumsCol(hid), id), { ...input })
+}
+
+export function deleteAlbum(hid: string, id: string) {
+  return deleteDoc(doc(albumsCol(hid), id))
+}
