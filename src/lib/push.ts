@@ -28,14 +28,48 @@ export async function getPushState(): Promise<PushState> {
   return Notification.permission === 'granted' && localStorage.getItem(TOKEN_KEY) ? 'on' : 'off'
 }
 
-/** Must run from a tap: iOS only shows the permission prompt for a user gesture. */
+/** A push-setup step that failed or hung; `step` says which one, for the on-screen message. */
+export class PushSetupError extends Error {
+  step: 'permission' | 'service-worker' | 'subscribe' | 'save'
+  timedOut: boolean
+  constructor(step: PushSetupError['step'], timedOut: boolean, cause?: unknown) {
+    super(`${step}${timedOut ? ' timed out' : ' failed'}`, { cause })
+    this.step = step
+    this.timedOut = timedOut
+  }
+}
+
+function step<T>(name: PushSetupError['step'], p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new PushSetupError(name, true)), ms)
+    p.then(
+      (v) => { clearTimeout(timer); resolve(v) },
+      (e) => { clearTimeout(timer); reject(e instanceof PushSetupError ? e : new PushSetupError(name, false, e)) },
+    )
+  })
+}
+
+/** The app's service worker; registers it again if the page somehow has none. */
+async function swRegistration() {
+  const existing = await navigator.serviceWorker.getRegistration('/')
+  if (!existing) await navigator.serviceWorker.register('/sw.js', { scope: '/', type: 'classic' })
+  return navigator.serviceWorker.ready
+}
+
+/** Must run from a tap: iOS only shows the permission prompt for a user gesture. Never hangs. */
 export async function enablePush(uid: string): Promise<PushState> {
-  const permission = await Notification.requestPermission()
+  const permission = await step('permission', Notification.requestPermission(), 60_000)
   if (permission !== 'granted') return permission === 'denied' ? 'denied' : 'off'
-  const registration = await navigator.serviceWorker.ready
-  const token = await getToken(getMessaging(getApp()), { vapidKey: VAPID_KEY, serviceWorkerRegistration: registration })
-  await setDoc(doc(db!, 'users', uid), { fcmTokens: arrayUnion(token) }, { merge: true })
+  const registration = await step('service-worker', swRegistration(), 10_000)
+  const token = await step(
+    'subscribe',
+    getToken(getMessaging(getApp()), { vapidKey: VAPID_KEY, serviceWorkerRegistration: registration }),
+    20_000,
+  )
   localStorage.setItem(TOKEN_KEY, token)
+  // The local cache takes the write at once; only the server acknowledgement can lag, so don't block on it.
+  const save = setDoc(doc(db!, 'users', uid), { fcmTokens: arrayUnion(token) }, { merge: true })
+  await step('save', save, 10_000).catch((e) => console.warn('token save pending', e))
   return 'on'
 }
 
@@ -52,7 +86,7 @@ export async function disablePush(uid: string): Promise<PushState> {
 /** Tokens rotate; on each launch make sure this device's current token is on file. */
 export async function refreshPushToken(uid: string) {
   if ((await getPushState()) !== 'on') return
-  const registration = await navigator.serviceWorker.ready
+  const registration = await swRegistration()
   const token = await getToken(getMessaging(getApp()), { vapidKey: VAPID_KEY, serviceWorkerRegistration: registration })
   const old = localStorage.getItem(TOKEN_KEY)
   if (token === old) {
