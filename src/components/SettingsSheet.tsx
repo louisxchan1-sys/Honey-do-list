@@ -45,6 +45,7 @@ export function SettingsSheet({ household, myUid, onClose }: { household: Househ
           <button className="btn danger" onClick={() => signOut(auth!)}>登出</button>
           <button className="btn primary" onClick={onClose}>完成</button>
         </div>
+        <p className="muted small" style={{ textAlign: 'center', marginTop: 12 }}>版本 {__BUILD__}</p>
       </div>
     </div>
   )
