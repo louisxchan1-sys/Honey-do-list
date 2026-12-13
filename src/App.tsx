@@ -10,6 +10,7 @@ import { Onboarding } from './components/Onboarding'
 import { SignIn } from './components/SignIn'
 import { Logo } from './components/Logo'
 import { Albums } from './components/Albums'
+import { Calendar } from './components/Calendar'
 import { TabBar, type Page } from './components/TabBar'
 
 function Splash() {
@@ -58,10 +59,14 @@ function SignedIn({ user }: { user: User }) {
   return <Pages user={user} household={household} />
 }
 
-const startPage = (): Page => (new URLSearchParams(location.search).get('page') === 'chat' ? 'chat' : 'tasks')
+const PAGES: Page[] = ['tasks', 'calendar', 'chat', 'albums']
+const startParam = (name: string) => new URLSearchParams(location.search).get(name)
+const startPage = (): Page => PAGES.find((p) => p === startParam('page')) ?? 'tasks'
 
 function Pages({ user, household }: { user: User; household: Household }) {
   const [page, setPage] = useState<Page>(startPage)
+  /** Google 日曆連接完返嚟帶住嘅 ?gcal=…（只讀一次，之後網址會清走）。 */
+  const [gcal] = useState(() => startParam('gcal'))
   const hid = household.id
   const tasks = useTasks(hid)
   const messages = useMessages(hid)
@@ -74,7 +79,7 @@ function Pages({ user, household }: { user: User; household: Household }) {
   // Tapping a chat notification while the app is open.
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
-    const onMsg = (e: MessageEvent) => { if (e.data?.type === 'open-page' && e.data.page === 'chat') setPage('chat') }
+    const onMsg = (e: MessageEvent) => { if (e.data?.type === 'open-page' && PAGES.includes(e.data.page)) setPage(e.data.page) }
     navigator.serviceWorker.addEventListener('message', onMsg)
     return () => navigator.serviceWorker.removeEventListener('message', onMsg)
   }, [])
@@ -89,6 +94,8 @@ function Pages({ user, household }: { user: User; household: Household }) {
       {page === 'tasks' ? (
         <Home user={user} household={household} tasks={tasks} openTask={openTask} onOpened={() => setOpenTask(null)}
           onMention={(id) => { setMention(id); setPage('chat') }} />
+      ) : page === 'calendar' ? (
+        <Calendar user={user} household={household} tasks={tasks} gcal={gcal} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }} />
       ) : page === 'chat' ? (
         <Chat user={user} household={household} messages={messages} reads={reads} tasks={tasks}
           mention={mention} setMention={setMention} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }} />

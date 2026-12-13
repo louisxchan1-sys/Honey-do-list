@@ -119,5 +119,9 @@ service cloud.firestore {
         allow delete: if signedIn() && isMember(hid) && resource.data.kind == 'done';
       }
     }
+
+    // Google 日曆 refresh tokens and connect attempts: server only (Admin SDK), never a client.
+    match /googleCalendar/{uid} { allow read, write: if false; }
+    match /googleOAuth/{state} { allow read, write: if false; }
   }
 }

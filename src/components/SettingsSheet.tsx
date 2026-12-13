@@ -4,6 +4,7 @@ import { auth } from '../lib/firebase'
 import { renameMember } from '../lib/data'
 import type { Household } from '../lib/types'
 import { NotificationSetting } from './NotificationSetting'
+import { CalendarSetting } from './CalendarSetting'
 
 export function SettingsSheet({ household, myUid, onClose }: { household: Household; myUid: string; onClose: () => void }) {
   const [name, setName] = useState(household.memberNames[myUid] ?? '')
@@ -40,6 +41,8 @@ export function SettingsSheet({ household, myUid, onClose }: { household: Househ
         )}
 
         <NotificationSetting myUid={myUid} />
+
+        <CalendarSetting />
 
         <div className="sheet-actions">
           <button className="btn danger" onClick={() => signOut(auth!)}>登出</button>
