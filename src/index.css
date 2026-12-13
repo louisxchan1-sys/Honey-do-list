@@ -487,3 +487,7 @@ body.typing .tabbar { display: none; }
 .cal-picks input { width: 18px; height: 18px; accent-color: var(--brand); }
 .cal-open { display: grid; place-items: center; text-decoration: none; color: var(--ink); }
 .cal-group { padding: 0 20px; }
+.cal-actions { display: flex; gap: 4px; }
+.icon-btn.spin svg { animation: cal-spin 0.9s linear infinite; }
+@keyframes cal-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .icon-btn.spin svg { animation: none; } }

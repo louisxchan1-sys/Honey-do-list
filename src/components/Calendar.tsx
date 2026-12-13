@@ -6,6 +6,7 @@ import {
   WEEKDAYS, dateLabel, itemsOn, monthGrid, shiftMonth, timeLabel, whoOn,
   type CalEvent, type CalStatus, type CalTask, type DayItem, type View, type Who,
 } from '../lib/calendar'
+import { SettingsSheet } from './SettingsSheet'
 import { cachedPeople, connectGoogle, finishGoogle, useCalendar } from '../lib/gcal'
 import { haptic } from '../lib/haptics'
 
@@ -35,6 +36,7 @@ export function Calendar({ user, household, tasks, gcal, onOpenTask }: {
   const [sel, setSel] = useState(today)
   const [open, setOpen] = useState<(CalEvent & { who: Who }) | null>(null)
   const [version, setVersion] = useState(0)
+  const [settings, setSettings] = useState(false)
   const [notice, setNotice] = useState('')
 
   // Back from Google's consent screen: tie the consent to this account, then reload.
@@ -82,7 +84,18 @@ export function Calendar({ user, household, tasks, gcal, onOpenTask }: {
           <h1>行事曆</h1>
           <p className="muted small">{loading ? '更新緊…' : stale ? '離線：顯示上次嘅資料' : 'Google 日曆'}</p>
         </div>
+        <div className="cal-actions">
+          <button className={`icon-btn tap${loading ? ' spin' : ''}`} disabled={loading} aria-label="刷新日曆"
+            onClick={() => { haptic('tap'); setVersion((v) => v + 1) }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
+          </button>
+          <button className="icon-btn tap" aria-label="設定（揀顯示邊啲日曆）" onClick={() => { haptic('tap'); setSettings(true) }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" /></svg>
+          </button>
+        </div>
       </header>
+      {/* Closing settings refetches, so newly ticked calendars show straight away. */}
+      {settings && <SettingsSheet household={household} myUid={user.uid} onClose={() => { setSettings(false); setVersion((v) => v + 1) }} />}
       {notice && <p className="cal-notice" onClick={() => setNotice('')}>{notice}</p>}
 
       <section className="cal-today">
