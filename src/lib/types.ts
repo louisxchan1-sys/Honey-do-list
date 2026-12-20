@@ -41,3 +41,29 @@ export interface Task {
 }
 
 export type TaskInput = Pick<Task, 'title' | 'note' | 'assignee' | 'dueDate'> & { urgent: boolean; repeat: Repeat | null }
+
+/** 行程入面一個地點。只有 placeId 長存；name／lat／lng 係 Google Places 快取，cachedAt（ms）超過 30 日要刷新。 */
+export interface Stop {
+  id: string
+  placeId: string
+  name: string
+  lat: number
+  lng: number
+  /** HH:MM，可以冇。 */
+  time?: string
+  cachedAt: number
+}
+
+export interface Trip {
+  id: string
+  name: string
+  /** YYYY-MM-DD，包頭包尾。 */
+  startDate: string
+  endDate: string
+  /** 每日（YYYY-MM-DD）有次序嘅地點。冇加過點嘅日子唔會有 key。 */
+  days: Record<string, Stop[]>
+  createdBy: string
+  createdAt: Timestamp | null
+}
+
+export type TripInput = Pick<Trip, 'name' | 'startDate' | 'endDate'>

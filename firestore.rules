@@ -99,6 +99,24 @@ service cloud.firestore {
           && request.resource.data.createdAt == resource.data.createdAt;
       }
 
+      // 行程：days 係 { YYYY-MM-DD: Stop[] }。規則冇得逐個 Stop 驗證（冇迴圈），只限頂層欄位同日數。
+      match /trips/{tripId} {
+        function validTrip(t) {
+          return t.keys().hasOnly(['name', 'startDate', 'endDate', 'days', 'createdBy', 'createdAt'])
+            && t.name is string && t.name.size() > 0 && t.name.size() <= 60
+            && t.startDate is string && t.startDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+            && t.endDate is string && t.endDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+            && t.startDate <= t.endDate
+            && t.days is map && t.days.size() <= 31
+            && t.createdBy is string;
+        }
+        allow read, delete: if signedIn() && isMember(hid);
+        allow create: if signedIn() && isMember(hid) && validTrip(request.resource.data)
+          && request.resource.data.createdBy == uid() && request.resource.data.days.size() == 0;
+        allow update: if signedIn() && isMember(hid) && validTrip(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy;
+      }
+
       // 聊天室訊息。只可以收回自己嘅（清空內容，唔可以刪），反應每人一個，冇得改字。
       match /messages/{mid} {
         function validNew(m) {
