@@ -2,7 +2,12 @@
 import {
   CONNECT4_CONFIG, applyPopOut, canPopOut, connect4Spec, decodePopCell, dropRow, evaluatePopOutOutcome, findConnect4WinAt,
 } from './connect4.ts'
+import { DRAW_DIFFICULTY_CONFIG } from './draw.ts'
 import { GOMOKU_CONFIG, checkForbidden, findGomokuWinLine, gomokuSize, type Difficulty } from './gomoku.ts'
+import {
+  applyMemoryClearPeek, applyMemoryFlip, applyMemoryPeekPick, applyMemoryStepTimeout, createMemoryState,
+  type MemoryState,
+} from './memory.ts'
 
 export type { Difficulty } from './gomoku.ts'
 export type GameId = 'gomoku' | 'connect4' | 'cattap' | 'memory' | 'pinball' | 'numrace' | 'draw'
@@ -86,6 +91,21 @@ export function difficultyRuleSummary(choice: GameChoice | 'draw', d: Difficulty
         ? '標準街機速與擋板 · 完整彈力蘑菇與強化道具'
         : '高速 · 窄擋板 · 無護盾 · 高頻多球與干擾道具'
   }
+  if (choice === 'memory') {
+    return d === 'easy'
+      ? '4×3（12 張）· 無功能卡 · 連對 Combo ×2–×4'
+      : d === 'standard'
+        ? '4×4（16 張）· 貓眼透視功能卡 · 連對搶分'
+        : '5×4（20 張）· 貓眼透視＋搗蛋換位 · 12秒/步'
+  }
+  if (choice === 'numrace') {
+    return d === 'easy'
+      ? '1–16 順序大格 · 高對比 · 錯按罰 1.5 秒'
+      : d === 'standard'
+        ? '1–25 順序 · 色彩干擾與律動 · 錯按罰 2 秒'
+        : '1–25 三段變體（逆序／雙色奇偶／心算目標）· 錯按罰 2.5 秒'
+  }
+  if (choice === 'draw') return DRAW_DIFFICULTY_CONFIG[d].label
   if (choice === 'mixed') return `綜合賽三款遊戲共用「${DIFFICULTY_LABEL[d]}」難度`
   if (choice === 'random') return `抽出之遊戲將以「${DIFFICULTY_LABEL[d]}」難度開局`
   return ''
@@ -240,6 +260,8 @@ export interface Round {
   lastAction?: Connect4LastAction | null
   /** 結算亮點數據（如最高連擊、黃金罐頭數等）。 */
   meta?: Record<string, Record<string, number>>
+  /** 記憶翻牌 2.0 輪流搶分狀態（支援即時與非同步回合制）。 */
+  mem?: MemoryState
   // 你畫我猜
   drawer?: string
   word?: string
@@ -586,7 +608,7 @@ export function submitScore(
   meta?: Record<string, number>,
 ): MatchPatch | null {
   const r = current(m)
-  if (!live(m) || !r || boardSpec(r.game, matchDifficulty(m), r.board) || GAMES[r.game].headToHead || m.kind === 'coop') return null
+  if (!live(m) || !r || r.mem || boardSpec(r.game, matchDifficulty(m), r.board) || GAMES[r.game].headToHead || m.kind === 'coop') return null
   if (me in r.scores || !m.players.includes(me)) return null
   const next: Round = {
     ...r,
@@ -595,6 +617,75 @@ export function submitScore(
   }
   if (!(other(m, me) in next.scores)) return { rounds: { ...m.rounds, [rk(m.round)]: next }, turnAt: now }
   return finishRound(m, next, scoreWinner(next.scores, m.players, GAMES[r.game].better), now)
+}
+
+/** 記憶翻牌 2.0：輪流翻牌搶分（對了續翻＋功能卡＋非同步續玩）。 */
+function ensureMemoryState(m: Match, r: Round, now: number): MemoryState {
+  if (r.mem) return r.mem
+  const first = r.first ?? m.players[m.round % 2]
+  return createMemoryState(m.seed + m.round, matchDifficulty(m), m.players, first, now)
+}
+
+export function memoryFlip(m: Match, me: string, idx: number, now: number): MatchPatch | null {
+  const r = current(m)
+  if (!live(m) || !r || r.game !== 'memory' || r.winner || !m.players.includes(me)) return null
+  const baseMem = ensureMemoryState(m, r, now)
+  const res = applyMemoryFlip(baseMem, me, idx, m.players, matchDifficulty(m), m.seed + m.round, now)
+  if (!res) return null
+  const meta: Record<string, Record<string, number>> = Object.fromEntries(
+    m.players.map((p) => [
+      p,
+      {
+        maxCombo: res.state.maxCombo[p] ?? 0,
+        pairs: res.state.pairs[p] ?? 0,
+        specials: res.state.specialsUsed[p] ?? 0,
+      },
+    ]),
+  )
+  const next: Round = {
+    ...r,
+    first: r.first ?? m.players[m.round % 2],
+    turn: res.state.turn,
+    moveAt: now,
+    scores: res.state.scores,
+    mem: res.state,
+    meta,
+  }
+  if (res.done) {
+    return finishRound(m, next, scoreWinner(res.state.scores, m.players, 'high'), now)
+  }
+  return { rounds: { ...m.rounds, [rk(m.round)]: next }, turnAt: now }
+}
+
+/** 記憶翻牌 2.0：貓眼透視選擇目標牌。 */
+export function memoryPeekPick(m: Match, me: string, idx: number, now: number): MatchPatch | null {
+  const r = current(m)
+  if (!live(m) || !r || r.game !== 'memory' || r.winner || !r.mem) return null
+  const mem = applyMemoryPeekPick(r.mem, me, idx, now)
+  if (!mem) return null
+  const next: Round = { ...r, mem, moveAt: now }
+  return { rounds: { ...m.rounds, [rk(m.round)]: next }, turnAt: now }
+}
+
+/** 記憶翻牌 2.0：略過或關閉貓眼透視。 */
+export function memoryClearPeek(m: Match, me: string, now: number): MatchPatch | null {
+  const r = current(m)
+  if (!live(m) || !r || r.game !== 'memory' || r.winner || !r.mem) return null
+  const mem = applyMemoryClearPeek(r.mem, me, now)
+  if (!mem) return null
+  const next: Round = { ...r, mem, moveAt: now }
+  return { rounds: { ...m.rounds, [rk(m.round)]: next }, turnAt: now }
+}
+
+/** 記憶翻牌 2.0（高手限時）：每步倒數超時自動交棒。 */
+export function memoryStepTimeout(m: Match, me: string, now: number): MatchPatch | null {
+  const r = current(m)
+  if (!live(m) || !r || r.game !== 'memory' || r.winner || !m.players.includes(me)) return null
+  const baseMem = ensureMemoryState(m, r, now)
+  const mem = applyMemoryStepTimeout(baseMem, m.players, matchDifficulty(m), now)
+  if (!mem) return null
+  const next: Round = { ...r, first: r.first ?? m.players[m.round % 2], turn: mem.turn, moveAt: now, mem }
+  return { rounds: { ...m.rounds, [rk(m.round)]: next }, turnAt: now }
 }
 
 /** 即時同台對打（如貓咪彈球 2.0）：一次寫入雙方入球比分並原子結算（已完局則忽略）。 */

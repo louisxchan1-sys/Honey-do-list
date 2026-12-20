@@ -225,14 +225,40 @@ service cloud.firestore {
               && request.resource.data.stake == resource.data.stake
               && request.resource.data.accepted == resource.data.accepted));
 
-        // 彈球 2.0 即時對戰場地同步（Host 寫 state，各玩家獨立寫 input_<uid>）。
+        // 彈球 2.0 即時對戰場地同步（Host 寫 state，各玩家獨立寫 input_<uid>）及你畫我猜即時畫布串流（canvas）。
         match /arena/{aid} {
           allow read: if signedIn() && isMember(hid);
           allow write: if signedIn() && isMember(hid)
             && get(/databases/$(database)/documents/households/$(hid)/matches/$(mid)).data.status == 'active'
             && ((aid == 'state' && get(/databases/$(database)/documents/households/$(hid)/matches/$(mid)).data.players[0] == uid())
-              || aid == 'input_' + uid());
+              || aid == 'input_' + uid()
+              || (aid == 'canvas'
+                && get(/databases/$(database)/documents/households/$(hid)/matches/$(mid)).data.kind == 'coop'
+                && request.resource.data.keys().hasOnly(['r', 'opsJson', 'by', 'ts'])
+                && request.resource.data.by == uid()
+                && request.resource.data.opsJson is string
+                && request.resource.data.opsJson.size() <= 70000));
         }
+      }
+
+      // 雙人畫廊（Couple Gallery）：收藏你畫我猜作品，嚴格限定同家庭成員讀寫刪，跨家庭隔離。
+      match /gallery/{gid} {
+        function validGallery(g) {
+          return g.keys().hasOnly(['word', 'difficulty', 'drawer', 'guesser', 'guessedCorrect', 'opsJson', 'thumb', 'matchId', 'roundIdx', 'savedBy', 'createdAt'])
+            && g.keys().hasAll(['word', 'difficulty', 'drawer', 'guesser', 'guessedCorrect', 'opsJson', 'thumb', 'matchId', 'roundIdx', 'savedBy', 'createdAt'])
+            && g.word is string && g.word.size() >= 1 && g.word.size() <= 16
+            && g.difficulty in ['easy', 'standard', 'expert']
+            && g.drawer is string && g.guesser is string
+            && g.guessedCorrect is bool
+            && g.opsJson is string && g.opsJson.size() >= 2 && g.opsJson.size() <= 70000
+            && g.thumb is string && g.thumb.size() <= 80000
+            && g.matchId is string && g.matchId.size() >= 1 && g.matchId.size() <= 64
+            && g.roundIdx is int && g.roundIdx >= 0 && g.roundIdx < 10
+            && g.savedBy == uid()
+            && g.createdAt == request.time;
+        }
+        allow read, delete: if signedIn() && isMember(hid);
+        allow create: if signedIn() && isMember(hid) && validGallery(request.resource.data);
       }
 
       // 你畫我猜自訂詞庫。

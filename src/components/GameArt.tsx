@@ -12,9 +12,9 @@ export function GameArt({ game, size = 76 }: { game: GameId; size?: number }) {
           {game === 'connect4' && <><stop offset="0%" stopColor="#dbeaff" /><stop offset="100%" stopColor="#8bb2ec" /></>}
           {game === 'cattap' && <><stop offset="0%" stopColor="#352044" /><stop offset="55%" stopColor="#7a2c3b" /><stop offset="100%" stopColor="#df6a3f" /></>}
           {game === 'pinball' && <><stop offset="0%" stopColor="#0d132b" /><stop offset="55%" stopColor="#1e1b4b" /><stop offset="100%" stopColor="#3b1654" /></>}
-          {game === 'memory' && <><stop offset="0%" stopColor="#e3f2e7" /><stop offset="100%" stopColor="#a9d1b6" /></>}
-          {game === 'numrace' && <><stop offset="0%" stopColor="#fff1cc" /><stop offset="100%" stopColor="#f4c47c" /></>}
-          {game === 'draw' && <><stop offset="0%" stopColor="#fce4ee" /><stop offset="100%" stopColor="#e8b4cc" /></>}
+          {game === 'memory' && <><stop offset="0%" stopColor="#352552" /><stop offset="55%" stopColor="#4f3774" /><stop offset="100%" stopColor="#261a3c" /></>}
+          {game === 'numrace' && <><stop offset="0%" stopColor="#081326" /><stop offset="55%" stopColor="#12274d" /><stop offset="100%" stopColor="#0b1d38" /></>}
+          {game === 'draw' && <><stop offset="0%" stopColor="#fdf1dc" /><stop offset="100%" stopColor="#e8c39e" /></>}
         </linearGradient>
         <radialGradient id="stone-black" cx="32%" cy="28%" r="70%">
           <stop offset="0%" stopColor="#6a6560" />
@@ -140,46 +140,70 @@ export function GameArt({ game, size = 76 }: { game: GameId; size?: number }) {
 
       {game === 'memory' && (
         <g>
-          <rect x="12" y="48" width="22" height="30" rx="5" fill="#4f8562" stroke="#fff" strokeWidth="1.5" />
-          <rect x="62" y="48" width="22" height="30" rx="5" fill="#fff" stroke="#4f8562" strokeWidth="1.8" />
-          <text x="73" y="68" fontSize="14" textAnchor="middle">🐟</text>
-          <g transform="translate(48 38)"><g className="art-cat">
-            <path d="M-14-3l2-13 9 8zM14-3l-2-13-9 8z" fill="#d9c6b0" />
-            <ellipse cx="0" cy="4" rx="16" ry="14" fill="#e5d5c2" />
-            <circle cx="-6" cy="3" r="2.2" fill="#2b2a28" />
-            <circle cx="6" cy="3" r="2.2" fill="#2b2a28" />
-            <path d="M-2 8q2 2 4 0" stroke="#2b2a28" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+          {/* 金線皇室雙立體貓咪收藏卡 */}
+          <g transform="translate(24 56) rotate(-11)">
+            <rect x="-15" y="-22" width="30" height="40" rx="5" fill="#2c223d" stroke="#facc15" strokeWidth="1.8" />
+            <path d="M0-14l9 12-9 12-9-12z" fill="none" stroke="#fde047" strokeWidth="1" opacity="0.65" />
+            <circle cx="0" cy="-2" r="4.5" fill="#facc15" />
+          </g>
+          <g transform="translate(68 58) rotate(10)">
+            <rect x="-16" y="-23" width="32" height="42" rx="5" fill="#fffaf0" stroke="#f59e0b" strokeWidth="2" />
+            <path d="M-8-4l2-9 5 5zM8-4l-2-9-5 5z" fill="#ee9a4d" />
+            <ellipse cx="0" cy="0" rx="10" ry="8" fill="#f2a65a" />
+            <circle cx="-3.5" cy="-1" r="1.4" fill="#2b211b" />
+            <circle cx="3.5" cy="-1" r="1.4" fill="#2b211b" />
+            <circle cx="0" cy="11" r="3" fill="#e04f47" />
+          </g>
+          {/* 星光粒子 */}
+          <path d="M48 14l2.5 5 5.5 2-5.5 2-2.5 5-2.5-5-5.5-2 5.5-2z" fill="#fde047" />
+          {/* 神秘貓眼徽章 */}
+          <g transform="translate(46 40)"><g className="art-cat">
+            <path d="M-12-3l2-11 8 6zM12-3l-2-11-8 6z" fill="#174440" stroke="#5eead4" strokeWidth="1.2" />
+            <ellipse cx="0" cy="3" rx="14" ry="11" fill="#174440" stroke="#5eead4" strokeWidth="1.2" />
+            <ellipse cx="-5" cy="2" rx="3.2" ry="2.2" fill="#fef08a" />
+            <ellipse cx="5" cy="2" rx="3.2" ry="2.2" fill="#fef08a" />
+            <ellipse cx="-5" cy="2" rx="1" ry="2" fill="#0f172a" />
+            <ellipse cx="5" cy="2" rx="1" ry="2" fill="#0f172a" />
           </g></g>
         </g>
       )}
 
       {game === 'numrace' && (
         <g>
-          <rect x="44" y="14" width="40" height="22" rx="7" fill="#fff8eb" stroke="#c6693a" strokeWidth="1.6" />
-          <text x="64" y="29" fontSize="13" fontWeight="800" fill="#b8513c" textAnchor="middle">7×8</text>
-          <g transform="translate(38 56)"><g className="art-cat">
-            <path d="M-14-4l2-13 9 8zM14-4l-2-13-9 8z" fill="#ede7df" />
-            <ellipse cx="0" cy="4" rx="16" ry="14" fill="#f7f3ee" stroke="#d5cabd" strokeWidth="1" />
-            <circle cx="-6" cy="3" r="4.5" fill="none" stroke="#5b4f45" strokeWidth="1.4" />
-            <circle cx="6" cy="3" r="4.5" fill="none" stroke="#5b4f45" strokeWidth="1.4" />
-            <line x1="-1.5" y1="3" x2="1.5" y2="3" stroke="#5b4f45" strokeWidth="1.4" />
-            <circle cx="-6" cy="3" r="1.8" fill="#2b2a28" />
-            <circle cx="6" cy="3" r="1.8" fill="#2b2a28" />
+          {/* 霓虹科技競技場格線與電子按鍵 */}
+          <path d="M12 24h72M12 48h72M12 72h72M28 12v72M52 12v72M76 12v72" stroke="#00f0ff" strokeWidth="0.7" opacity="0.22" />
+          <rect x="12" y="14" width="32" height="22" rx="6" fill="#0f254a" stroke="#00f0ff" strokeWidth="1.8" />
+          <text x="28" y="29" fontSize="12" fontWeight="900" fill="#7df9ff" textAnchor="middle">7+8</text>
+          <rect x="52" y="14" width="32" height="22" rx="6" fill="#2e1342" stroke="#f472b6" strokeWidth="1.8" />
+          <text x="68" y="29" fontSize="13" fontWeight="900" fill="#f9a8d4" textAnchor="middle">15</text>
+          <path d="M44 25h8" stroke="#facc15" strokeWidth="2.4" strokeLinecap="round" />
+          {/* 未來護目鏡貓 */}
+          <g transform="translate(48 62)"><g className="art-cat">
+            <path d="M-15-4l2-13 9 8zM15-4l-2-13-9 8z" fill="#dbeafe" />
+            <ellipse cx="0" cy="4" rx="17" ry="14" fill="#f1f5f9" stroke="#38bdf8" strokeWidth="1.4" />
+            <rect x="-13" y="-2" width="26" height="9" rx="4.5" fill="#0f172a" stroke="#00f0ff" strokeWidth="1.5" />
+            <path d="M-8 2.5h6M2 2.5h6" stroke="#00f0ff" strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M-2.5 11q2.5 2 5 0" stroke="#334155" strokeWidth="1.4" fill="none" strokeLinecap="round" />
           </g></g>
         </g>
       )}
 
       {game === 'draw' && (
         <g>
-          <rect x="14" y="54" width="68" height="28" rx="6" fill="#fff" stroke="#d99cb4" strokeWidth="1.5" />
-          <path d="M22 72c10-12 18 4 28-6s16 4 22-4" stroke="#8a6bb8" strokeWidth="3" fill="none" strokeLinecap="round" />
-          <path d="M68 38l14-14 4 4-14 14-6 2z" fill="#c2607e" />
-          <g transform="translate(42 36)"><g className="art-cat">
-            <path d="M-14-3l2-13 9 8zM14-3l-2-13-9 8z" fill="#f0a35e" />
-            <ellipse cx="0" cy="4" rx="16" ry="14" fill="#f5b374" />
-            <circle cx="-5.5" cy="3" r="2.2" fill="#2b2a28" />
-            <circle cx="5.5" cy="3" r="2.2" fill="#2b2a28" />
-            <path d="M-2 8q2 2 4 0" stroke="#2b2a28" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+          {/* 繪本木畫架與宣紙畫布 */}
+          <path d="M22 86l10-32M74 86l-10-32" stroke="#8f5a38" strokeWidth="3.5" strokeLinecap="round" />
+          <rect x="14" y="42" width="68" height="38" rx="6" fill="#fffdf8" stroke="#a66c3e" strokeWidth="2.4" />
+          <path d="M22 67c8-12 16 4 24-6s16 2 24-6" stroke="#3ca6c4" strokeWidth="3.2" fill="none" strokeLinecap="round" />
+          <circle cx="30" cy="54" r="5" fill="#f4c842" />
+          <circle cx="64" cy="68" r="4.5" fill="#e87ca8" />
+          {/* 畫筆與調色盤貓 */}
+          <path d="M68 38l15-15 4 4-15 15-6 2z" fill="#e04f47" />
+          <g transform="translate(40 30)"><g className="art-cat">
+            <path d="M-13-3l2-12 8 7zM13-3l-2-12-8 7z" fill="#f0a35e" />
+            <ellipse cx="0" cy="4" rx="15" ry="12.5" fill="#f5b374" />
+            <circle cx="-5" cy="3" r="2.1" fill="#2b2a28" />
+            <circle cx="5" cy="3" r="2.1" fill="#2b2a28" />
+            <path d="M-2 7.5q2 2 4 0" stroke="#2b2a28" strokeWidth="1.4" fill="none" strokeLinecap="round" />
           </g></g>
         </g>
       )}

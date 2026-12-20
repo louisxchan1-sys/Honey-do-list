@@ -6,7 +6,10 @@ import { readFileSync } from 'node:fs'
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { addDoc, collection, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, type Firestore } from 'firebase/firestore'
 import { accept, current, disconnected, editStake, end, expired, move, submitHeadToHeadResult, submitScore, voteCancel, ASYNC_LIMIT_MS, type Match } from '../src/lib/games.ts'
-import { arenaRef, createMatch, matchRef, updateMatch, writePinballInput, writePinballState } from '../src/lib/gameTx.ts'
+import {
+  arenaRef, createMatch, galleryCol, galleryRef, matchRef, removeGalleryItem, saveGalleryItem, updateMatch,
+  writeDrawLiveCanvas, writePinballInput, writePinballState,
+} from '../src/lib/gameTx.ts'
 import { createPinballState, serializePinball } from '../src/lib/pinball.ts'
 
 const HID = 'h1'
@@ -242,4 +245,61 @@ test('arcade 2.0: single-game (bestOf=1), locked difficulty, legacy v1 doc & pin
     })
   })
   await assertSucceeds(updateMatch(db('a'), HID, v1Id, 'a', (m) => submitScore(m, 'a', 12000, Date.now())))
+})
+
+test('arcade 2.0 batch 2: Couple Gallery household isolation, validation & draw live canvas rules', async () => {
+  // 1. 同家庭成員可收藏、互讀與刪除雙人畫廊作品
+  const draft = {
+    word: '菠蘿包',
+    difficulty: 'easy' as const,
+    drawer: 'a',
+    guesser: 'b',
+    guessedCorrect: true,
+    opsJson: '{"v":2,"ops":[{"t":"f","c":4,"x":80,"y":80,"ms":10}]}',
+    thumb: 'data:image/png;base64,iVBORw0KGgo=',
+    matchId: 'coop_1',
+    roundIdx: 0,
+  }
+  const gid = await assertSucceeds(saveGalleryItem(db('a'), HID, 'a', draft))
+  await assertSucceeds(getDoc(galleryRef(db('b'), HID, gid)))
+  await assertSucceeds(getDocs(galleryCol(db('b'), HID)))
+
+  // 2. 跨家庭 (c) 與未登入 (anon) 嚴格禁止讀、列表、寫入或刪除
+  const c = db('c')
+  const anon = env.unauthenticatedContext().firestore() as unknown as Firestore
+  await assertFails(getDoc(galleryRef(c, HID, gid)))
+  await assertFails(getDocs(galleryCol(c, HID)))
+  await assertFails(saveGalleryItem(c, HID, 'c', { ...draft, roundIdx: 1 }))
+  await assertFails(removeGalleryItem(c, HID, gid))
+  await assertFails(getDoc(galleryRef(anon, HID, gid)))
+  await assertFails(removeGalleryItem(anon, HID, gid))
+
+  // 3. 規則欄位防護：偽造 savedBy、無效難度、缺欄皆拒絕
+  await assertFails(setDoc(galleryRef(db('a'), HID, 'forged'), {
+    ...draft, savedBy: 'b', createdAt: serverTimestamp(),
+  }))
+  await assertFails(setDoc(galleryRef(db('a'), HID, 'bad_diff'), {
+    ...draft, difficulty: 'impossible', savedBy: 'a', createdAt: serverTimestamp(),
+  }))
+
+  // 同家庭另一成員 (b) 可正常刪除作品
+  await assertSucceeds(removeGalleryItem(db('b'), HID, gid))
+
+  // 4. 你畫我猜即時畫布串流（arena/canvas）：進行中同家庭可寫讀，跨家庭拒絕，完場鎖定
+  const did = await createMatch(db('a'), HID, 'a', 'b', {
+    choice: 'draw', mode: 'live', bestOf: 5, difficulty: 'expert', stake: { kind: 'none' },
+  })
+  await updateMatch(db('b'), HID, did, 'b', (m) => accept(m, 'b', Date.now()))
+  await assertSucceeds(writeDrawLiveCanvas(db('a'), HID, did, {
+    r: 0, opsJson: '{"v":2,"ops":[{"t":"f","c":2,"x":50,"y":50,"ms":0}]}', by: 'a', ts: Date.now(),
+  }))
+  await assertSucceeds(getDoc(arenaRef(db('b'), HID, did, 'canvas')))
+  await assertFails(getDoc(arenaRef(c, HID, did, 'canvas')))
+  await assertFails(writeDrawLiveCanvas(c, HID, did, {
+    r: 0, opsJson: '{"v":2,"ops":[]}', by: 'c', ts: Date.now(),
+  }))
+  // 偽造 by 亦拒絕
+  await assertFails(writeDrawLiveCanvas(db('b'), HID, did, {
+    r: 0, opsJson: '{"v":2,"ops":[]}', by: 'a', ts: Date.now(),
+  }))
 })

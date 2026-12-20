@@ -1,7 +1,8 @@
 // 小遊戲 Firestore 讀寫。接收 db 參數，方便規則測試以模擬器 db 執行同一段邏輯。
 import {
-  collection, doc, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch, type Firestore,
+  collection, deleteDoc, doc, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch, type Firestore,
 } from 'firebase/firestore'
+import { galleryDocId, validateGalleryDraft, type GalleryDraft } from './draw.ts'
 import { taskDoc } from './taskDoc.ts'
 import {
   matchTitle, pickGames, rng, stakeTask,
@@ -13,6 +14,8 @@ export const matchesCol = (db: Firestore, hid: string) => collection(db, 'househ
 export const matchRef = (db: Firestore, hid: string, id: string) => doc(matchesCol(db, hid), id)
 export const arenaRef = (db: Firestore, hid: string, mid: string, docId: string) =>
   doc(db, 'households', hid, 'matches', mid, 'arena', docId)
+export const galleryCol = (db: Firestore, hid: string) => collection(db, 'households', hid, 'gallery')
+export const galleryRef = (db: Firestore, hid: string, gid: string) => doc(galleryCol(db, hid), gid)
 
 export interface NewMatch {
   choice: GameChoice | 'draw'
@@ -123,5 +126,33 @@ export interface ArenaFlipperInput {
 /** 彈球即時控制：各玩家獨立寫入自己的擋板狀態，避免互相覆蓋。 */
 export const writePinballInput = (db: Firestore, hid: string, mid: string, uid: string, input: ArenaFlipperInput) =>
   setDoc(arenaRef(db, hid, mid, `input_${uid}`), input)
+
+export interface DrawLiveCanvas {
+  r: number
+  opsJson: string
+  by: string
+  ts: number
+}
+
+/** 你畫我猜即時畫布同步：節流寫入精簡筆觸與填色指令。 */
+export const writeDrawLiveCanvas = (db: Firestore, hid: string, mid: string, payload: DrawLiveCanvas) =>
+  setDoc(arenaRef(db, hid, mid, 'canvas'), payload)
+
+/** 收藏作品至雙人畫廊（固定 doc id 避免重複建立）。 */
+export async function saveGalleryItem(db: Firestore, hid: string, uid: string, draft: GalleryDraft) {
+  const err = validateGalleryDraft(draft)
+  if (err) throw new Error(err)
+  const id = galleryDocId(draft.matchId, draft.roundIdx)
+  await setDoc(galleryRef(db, hid, id), {
+    ...draft,
+    savedBy: uid,
+    createdAt: serverTimestamp(),
+  })
+  return id
+}
+
+/** 自雙人畫廊刪除作品。 */
+export const removeGalleryItem = (db: Firestore, hid: string, gid: string) =>
+  deleteDoc(galleryRef(db, hid, gid))
 
 export { matchTitle }

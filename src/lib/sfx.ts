@@ -30,6 +30,12 @@ export type Sound =
   | 'fever'
   | 'countdown'
   | 'go'
+  | 'cardFlip'
+  | 'peek'
+  | 'cardSwap'
+  | 'laser'
+  | 'paintFill'
+  | 'brush'
 
 export interface SfxOptions {
   /** 連擊次數，決定遞增音階高度。 */
@@ -56,6 +62,12 @@ const VIBRATE: Partial<Record<Sound, number | number[]>> = {
   fever: [16, 30, 16],
   countdown: 8,
   go: [16, 24, 24],
+  cardFlip: 7,
+  peek: [10, 20, 14],
+  cardSwap: [14, 22, 14],
+  laser: 8,
+  paintFill: 10,
+  brush: 5,
   good: 10,
   bad: [30, 30, 30],
   win: [16, 35, 22, 35, 40],
@@ -222,6 +234,32 @@ export function sfx(kind: Sound, opts?: SfxOptions) {
       case 'go':
         tone(c, 880, t, 0.12, { type: 'triangle', gain: 0.17 })
         tone(c, 1318.5, t + 0.05, 0.2, { type: 'sine', gain: 0.16 })
+        break
+      case 'cardFlip':
+        noiseBurst(c, t, 0.035, 2400, 1.4, 0.14)
+        tone(c, 460, t, 0.055, { type: 'triangle', gain: 0.1, endFreq: 720 })
+        break
+      case 'peek':
+        tone(c, 740, t, 0.16, { type: 'sine', gain: 0.12, endFreq: 1180 })
+        tone(c, 1180, t + 0.08, 0.18, { type: 'triangle', gain: 0.11, endFreq: 1480 })
+        break
+      case 'cardSwap':
+        tone(c, 520, t, 0.11, { type: 'sawtooth', gain: 0.08, endFreq: 280 })
+        tone(c, 310, t + 0.09, 0.12, { type: 'sawtooth', gain: 0.08, endFreq: 660 })
+        break
+      case 'laser': {
+        const idx = Math.min(COMBO_SCALE.length - 1, Math.max(0, (opts?.combo ?? 1) - 1))
+        const f = COMBO_SCALE[idx] * 1.15
+        tone(c, f, t, 0.065, { type: 'sine', gain: 0.14, endFreq: f * 1.42 })
+        tone(c, f * 0.5, t, 0.05, { type: 'triangle', gain: 0.07 })
+        break
+      }
+      case 'paintFill':
+        tone(c, 340, t, 0.09, { type: 'sine', gain: 0.14, endFreq: 680 })
+        noiseBurst(c, t + 0.02, 0.04, 1100, 1.2, 0.1)
+        break
+      case 'brush':
+        noiseBurst(c, t, 0.025, 1900, 1.6, 0.08)
         break
       case 'good':
         tone(c, 880, t, 0.06, { type: 'sine', gain: 0.14 })

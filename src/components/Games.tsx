@@ -2,23 +2,28 @@
 import { useEffect, useRef, useState } from 'react'
 import type { User } from 'firebase/auth'
 import { isRefinedGame } from '../lib/arcadePrefs'
+import { galleryDocId, parseDrawPayload, type GalleryItem } from '../lib/draw'
+import { createArtworkThumbnail } from '../lib/drawCanvas'
 import {
   BUILTIN_WORDS, DIFFICULTIES, DIFFICULTY_LABEL, GAMES, VERSUS, accept, achievements, blackMarkOf, canPlay, coopBest, current,
-  defaultBestOf, difficultyRuleSummary, editStake, expire, forfeit, formatLabel, matchDifficulty, matchTitle, monthlyChampion,
-  move, moveLimitMs, other, perGame, pickFirst, playerStats, randomMove, requestUndo, respondUndo, roundWinners,
-  submitDrawing, submitGuess, submitHeadToHeadResult, submitScore, validStake, voteCancel, waitingOn,
+  defaultBestOf, difficultyRuleSummary, editStake, expire, forfeit, formatLabel, matchDifficulty, matchTitle, memoryClearPeek,
+  memoryFlip, memoryPeekPick, memoryStepTimeout, monthlyChampion, move, moveLimitMs, other, perGame, pickFirst, playerStats,
+  randomMove, requestUndo, respondUndo, rk, roundWinners, submitDrawing, submitGuess, submitHeadToHeadResult, submitScore,
+  validStake, voteCancel, waitingOn,
   type BestOf, type Difficulty, type GameChoice, type GameId, type Match, type Mode, type Stake,
 } from '../lib/games'
-import { act, addWord, beat, deleteWord, newMatch, pushScore, useGameWords, useNow, type LiveMatch } from '../lib/gamesDb'
+import { act, addToGallery, addWord, beat, deleteWord, newMatch, pushScore, useGallery, useGameWords, useNow, type LiveMatch } from '../lib/gamesDb'
 import { isMuted, setMuted, sfx } from '../lib/sfx'
 import type { Household } from '../lib/types'
 import { MatchHighlights } from './ArcadeShell'
 import { CatTapGame } from './CatTapGame'
 import { Connect4Game } from './Connect4Game'
+import { CoupleGalleryModal, DrawReplayCanvas } from './CoupleGallery'
 import { DrawGuess } from './DrawGuess'
 import { Confetti, GameArt } from './GameArt'
-import { Memory, NumRace } from './GamePlay'
 import { GomokuGame } from './GomokuGame'
+import { MemoryGame } from './MemoryGame'
+import { NumRaceGame } from './NumRaceGame'
 import { PinballGame } from './PinballGame'
 
 const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
@@ -44,29 +49,38 @@ export function Games({ user, household, matches, openMatch, setOpenMatch }: Pro
   const me = user.uid
   const partner = household.members.find((m) => m !== me)
   const [creating, setCreating] = useState<RematchPreset | null>(null)
+  const [galleryOpen, setGalleryOpen] = useState(false)
   const [muted, setMute] = useState(isMuted)
+  const gallery = useGallery(household.id)
   const m = matches?.find((x) => x.id === openMatch)
 
   if (m) {
     return (
-      <MatchView
-        key={m.id}
-        m={m}
-        me={me}
-        household={household}
-        onClose={() => setOpenMatch(null)}
-        onRematch={() =>
-          setCreating({
-            choice: m.kind === 'coop' ? 'draw' : m.games.length > 1 ? 'mixed' : m.games[0],
-            mode: m.mode,
-            bestOf: (m.bestOf === 1 || m.bestOf === 3 || m.bestOf === 5 ? m.bestOf : 1),
-            difficulty: matchDifficulty(m),
-          })
-        }
-        creating={creating}
-        setCreating={setCreating}
-        setOpenMatch={setOpenMatch}
-      />
+      <>
+        <MatchView
+          key={m.id}
+          m={m}
+          me={me}
+          household={household}
+          gallery={gallery}
+          onOpenGallery={() => setGalleryOpen(true)}
+          onClose={() => setOpenMatch(null)}
+          onRematch={() =>
+            setCreating({
+              choice: m.kind === 'coop' ? 'draw' : m.games.length > 1 ? 'mixed' : m.games[0],
+              mode: m.mode,
+              bestOf: (m.bestOf === 1 || m.bestOf === 3 || m.bestOf === 5 ? m.bestOf : 1),
+              difficulty: matchDifficulty(m),
+            })
+          }
+          creating={creating}
+          setCreating={setCreating}
+          setOpenMatch={setOpenMatch}
+        />
+        {galleryOpen && (
+          <CoupleGalleryModal hid={household.id} items={gallery} names={household.memberNames} onClose={() => setGalleryOpen(false)} />
+        )}
+      </>
     )
   }
 
@@ -123,9 +137,27 @@ export function Games({ user, household, matches, openMatch, setOpenMatch }: Pro
               <b className="lobby-name">隨機三款綜合賽</b>
             </button>
           </div>
+          <button type="button" className="gallery-entry-card tap" onClick={() => { sfx('tap'); setGalleryOpen(true) }}>
+            <div className="gallery-entry-left">
+              <span className="gallery-entry-icon" aria-hidden="true">🖼️</span>
+              <div>
+                <b>雙人畫廊</b>
+                <small>{gallery.length > 0 ? `${gallery.length} 幅收藏作品` : '收藏你畫我猜作品'}</small>
+              </div>
+            </div>
+            <div className="gallery-entry-thumbs">
+              {gallery.slice(0, 3).map((item) => (
+                item.thumb ? <img key={item.id} src={item.thumb} alt={item.word} /> : null
+              ))}
+              <span className="gallery-entry-arrow">›</span>
+            </div>
+          </button>
           <Stats matches={matches ?? []} me={me} household={household} onOpen={setOpenMatch} />
           <WordBank hid={household.id} me={me} />
         </>
+      )}
+      {galleryOpen && (
+        <CoupleGalleryModal hid={household.id} items={gallery} names={household.memberNames} onClose={() => setGalleryOpen(false)} />
       )}
       {creating && partner && (
         <NewMatchSheet
@@ -160,7 +192,7 @@ export function MatchRow({ m, me, household, onOpen }: { m: Match; me: string; h
       <span className="match-row-text">
         <span className="match-row-head">
           <b>{matchTitle(m)}</b>
-          {m.kind === 'versus' && <span className={`diff-badge diff-${diff}`}>{DIFFICULTY_LABEL[diff]}</span>}
+          <span className={`diff-badge diff-${diff}`}>{DIFFICULTY_LABEL[diff]}</span>
         </span>
         <small>
           {m.mode === 'live' ? '即時' : '非同步'} · {formatLabel(m)}
@@ -207,7 +239,7 @@ function NewMatchSheet({ preset, hid, me, partner, onClose, onCreated }: {
   const [busy, setBusy] = useState(false)
   const m = liveOnly ? 'live' : mode
   const effectiveBestOf: BestOf = mixed && bestOf === 1 ? 3 : bestOf
-  const ruleSummary = !coop ? difficultyRuleSummary(choice, difficulty) : ''
+  const ruleSummary = difficultyRuleSummary(choice, difficulty)
 
   const selectChoice = (next: GameChoice | 'draw') => {
     sfx('tap')
@@ -260,17 +292,21 @@ function NewMatchSheet({ preset, hid, me, partner, onClose, onCreated }: {
               <button className={effectiveBestOf === 3 ? 'on' : ''} onClick={() => { sfx('tap'); setBestOf(3) }}>三局兩勝</button>
               <button className={effectiveBestOf === 5 ? 'on' : ''} onClick={() => { sfx('tap'); setBestOf(5) }}>五局三勝</button>
             </div>
+          </>
+        )}
 
-            <span className="label">共用難度</span>
-            <div className="segmented diff-seg">
-              {DIFFICULTIES.map((d) => (
-                <button key={d} className={difficulty === d ? `on diff-${d}` : ''} onClick={() => { sfx('tap'); setDifficulty(d) }}>
-                  {DIFFICULTY_LABEL[d]}
-                </button>
-              ))}
-            </div>
-            {ruleSummary && <p className="rule-note">{ruleSummary}</p>}
+        <span className="label">{coop ? '詞庫難度' : '共用難度'}</span>
+        <div className="segmented diff-seg">
+          {DIFFICULTIES.map((d) => (
+            <button key={d} className={difficulty === d ? `on diff-${d}` : ''} onClick={() => { sfx('tap'); setDifficulty(d) }}>
+              {DIFFICULTY_LABEL[d]}
+            </button>
+          ))}
+        </div>
+        {ruleSummary && <p className="rule-note">{ruleSummary}</p>}
 
+        {!coop && (
+          <>
             <span className="label">彩頭</span>
             <StakeEditor stake={stake} onChange={setStake} />
           </>
@@ -337,6 +373,8 @@ interface ViewProps {
   m: LiveMatch
   me: string
   household: Household
+  gallery: GalleryItem[]
+  onOpenGallery: () => void
   onClose: () => void
   onRematch: () => void
   creating: RematchPreset | null
@@ -344,7 +382,7 @@ interface ViewProps {
   setOpenMatch: (id: string | null) => void
 }
 
-function MatchView({ m, me, household, onClose, onRematch, creating, setCreating, setOpenMatch }: ViewProps) {
+function MatchView({ m, me, household, gallery, onOpenGallery, onClose, onRematch, creating, setCreating, setOpenMatch }: ViewProps) {
   const hid = household.id
   const names = household.memberNames
   const opp = other(m, me)
@@ -394,12 +432,12 @@ function MatchView({ m, me, household, onClose, onRematch, creating, setCreating
 
   // 即時五子棋／四連棋超時代落（依難度時限，高手黑棋自動避開禁手格；悔棋請求中暫停超時）
   useEffect(() => {
-    if (!live || !r || r.turn !== me || r.undoReq) return
+    if (!live || !r || r.turn !== me || r.undoReq || r.game === 'memory') return
     const limit = moveLimitMs(r.game, diff)
     if (now - r.moveAt < limit) return
     run((x) => {
       const c = current(x)
-      if (!c || c.undoReq) return null
+      if (!c || c.undoReq || c.game === 'memory') return null
       const xd = matchDifficulty(x)
       const blackChar = c.game === 'gomoku' ? blackMarkOf(x, c) : undefined
       const meMark = me === x.players[0] ? 'a' : 'b'
@@ -418,7 +456,7 @@ function MatchView({ m, me, household, onClose, onRematch, creating, setCreating
         <button className="link tap" onClick={onClose}>‹ 大廳</button>
         <h1 className="match-title">{matchTitle(m)}</h1>
         <span className="match-meta-pills">
-          {m.kind === 'versus' && <span className={`diff-badge diff-${diff}`}>{DIFFICULTY_LABEL[diff]}</span>}
+          <span className={`diff-badge diff-${diff}`}>{DIFFICULTY_LABEL[diff]}</span>
           <span className="muted small">{m.mode === 'live' ? '即時' : '非同步'}</span>
         </span>
       </header>
@@ -440,21 +478,15 @@ function MatchView({ m, me, household, onClose, onRematch, creating, setCreating
             <GameArt game={m.games[0]} size={64} />
             <div>
               <b>{m.createdBy === me ? '你' : names[m.createdBy]}邀請對戰：{m.games.map((g) => GAMES[g].name).join('、')}</b>
-              {m.kind === 'versus' && (
-                <div className="invite-tags">
-                  <span className="hl-chip">{formatLabel(m)}</span>
-                  <span className={`diff-badge diff-${diff}`}>{DIFFICULTY_LABEL[diff]}難度</span>
-                  <span className="hl-chip">{m.mode === 'live' ? '即時' : '非同步'}</span>
-                </div>
-              )}
+              <div className="invite-tags">
+                <span className="hl-chip">{formatLabel(m)}</span>
+                <span className={`diff-badge diff-${diff}`}>{DIFFICULTY_LABEL[diff]}難度</span>
+                <span className="hl-chip">{m.mode === 'live' ? '即時' : '非同步'}</span>
+              </div>
             </div>
           </div>
-          {m.kind === 'versus' && (
-            <>
-              <p className="rule-note">{difficultyRuleSummary(m.games.length > 1 ? 'mixed' : m.games[0], diff)}</p>
-              <p>彩頭：<b>{stakeLabel(m.stake)}</b></p>
-            </>
-          )}
+          <p className="rule-note">{difficultyRuleSummary(m.games.length > 1 ? 'mixed' : m.games[0], diff)}</p>
+          {m.kind === 'versus' && <p>彩頭：<b>{stakeLabel(m.stake)}</b></p>}
           {editing ? (
             <>
               <StakeEditor stake={editing} onChange={setEditing} />
@@ -476,7 +508,7 @@ function MatchView({ m, me, household, onClose, onRematch, creating, setCreating
         </section>
       )}
 
-      {m.status === 'active' && r && <RoundView key={m.round} m={m} r={r} me={me} names={names} hid={hid} run={run} />}
+      {m.status === 'active' && r && <RoundView key={m.round} m={m} r={r} me={me} names={names} hid={hid} gallery={gallery} run={run} />}
 
       {m.status === 'active' && (
         <button className="link cancel-vote" disabled={m.cancelVotes.includes(me)} onClick={() => run((x) => voteCancel(x, me, Date.now()))}>
@@ -491,6 +523,9 @@ function MatchView({ m, me, household, onClose, onRematch, creating, setCreating
           </div>
           <p className="result-big">{statusLabel(m, me, names)}</p>
           <MatchHighlights m={m} me={me} names={names} />
+          {m.kind === 'coop' && m.status === 'done' && (
+            <DrawMatchSummary m={m} me={me} hid={hid} names={names} gallery={gallery} onOpenGallery={onOpenGallery} />
+          )}
           {m.stakeResult && m.stake.kind === 'wheel' && <Wheel options={m.stake.options} result={m.stakeResult} />}
           {m.stakeResult && <p className="result-stake">彩頭：<b>{m.stakeResult}</b> → 已加入 {names[other(m, m.winner!)] ?? '輸家'} 待辦</p>}
           {m.endReason === 'forfeit' && <p className="muted small">斷線判負：計入戰績，不派彩頭。</p>}
@@ -516,18 +551,109 @@ function MatchView({ m, me, household, onClose, onRematch, creating, setCreating
   )
 }
 
-function RoundView({ m, r, me, names, hid, run }: {
+function DrawMatchSummary({
+  m,
+  me,
+  hid,
+  names,
+  gallery,
+  onOpenGallery,
+}: {
+  m: Match
+  me: string
+  hid: string
+  names: Record<string, string>
+  gallery: GalleryItem[]
+  onOpenGallery: () => void
+}) {
+  const diff = matchDifficulty(m)
+  const [replayIdx, setReplayIdx] = useState<number | null>(null)
+  const [savingIdx, setSavingIdx] = useState<number | null>(null)
+  const rounds = Array.from({ length: 5 }, (_, i) => ({ idx: i, r: m.rounds[rk(i)] })).filter((x) => x.r?.word && x.r?.strokes)
+  if (!rounds.length) return null
+
+  const saveOne = async (idx: number, word: string, strokes: string, drawer: string, points?: number) => {
+    setSavingIdx(idx)
+    try {
+      const ops = parseDrawPayload(strokes)
+      const thumb = createArtworkThumbnail(ops)
+      await addToGallery(hid, me, {
+        word,
+        difficulty: diff,
+        drawer,
+        guesser: other(m, drawer),
+        guessedCorrect: Boolean(points && points > 0),
+        opsJson: strokes,
+        thumb,
+        matchId: m.id,
+        roundIdx: idx,
+      })
+      sfx('good')
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setSavingIdx(null)
+    }
+  }
+
+  const activeReplay = replayIdx !== null ? rounds.find((x) => x.idx === replayIdx) : null
+
+  return (
+    <div className="coop-summary">
+      {activeReplay?.r?.strokes && (
+        <div className="coop-summary-replay">
+          <div className="coop-replay-head">
+            <b>「{activeReplay.r.word}」筆觸回放</b>
+            <button type="button" className="link tap" onClick={() => setReplayIdx(null)}>收起</button>
+          </div>
+          <DrawReplayCanvas key={activeReplay.idx} opsJson={activeReplay.r.strokes} defaultSpeed={4} autoPlay />
+        </div>
+      )}
+      <div className="coop-round-list">
+        {rounds.map(({ idx, r }) => {
+          const id = galleryDocId(m.id, idx)
+          const saved = gallery.some((g) => g.id === id)
+          return (
+            <div key={idx} className="coop-round-row">
+              <div className="coop-round-info">
+                <b>#{idx + 1} {r!.word}</b>
+                <small>{names[r!.drawer ?? ''] ?? '畫家'} · {r!.points ? `+${r!.points} 分` : '未猜中'}</small>
+              </div>
+              <div className="coop-round-btns">
+                <button type="button" className="btn-sm ghost tap" onClick={() => setReplayIdx(replayIdx === idx ? null : idx)}>
+                  ▶ 回放
+                </button>
+                <button
+                  type="button"
+                  className={`btn-sm tap ${saved ? 'ghost' : 'primary'}`}
+                  disabled={saved || savingIdx === idx}
+                  onClick={() => saveOne(idx, r!.word!, r!.strokes!, r!.drawer ?? me, r!.points)}
+                >
+                  {saved ? '✓ 已收藏' : '收藏'}
+                </button>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <button type="button" className="btn ghost" onClick={onOpenGallery}>🖼️ 打開雙人畫廊（{gallery.length}）</button>
+    </div>
+  )
+}
+
+function RoundView({ m, r, me, names, hid, gallery, run }: {
   m: LiveMatch
   r: NonNullable<ReturnType<typeof current>>
   me: string
   names: Record<string, string>
   hid: string
+  gallery: GalleryItem[]
   run: (change: (x: Match) => ReturnType<typeof accept>, onError?: () => void) => void
 }) {
   const opp = other(m, me)
   const diff = matchDifficulty(m)
   const seed = m.seed + m.round
-  const [phase, setPhase] = useState<'ready' | 'playing' | 'sending' | { score: number; meta?: Record<string, number> }>('ready')
+  const [phase, setPhase] = useState<'playing' | 'sending' | { score: number; meta?: Record<string, number> }>('playing')
 
   const done = (score: number, meta?: Record<string, number>) => {
     setPhase('sending')
@@ -544,6 +670,7 @@ function RoundView({ m, r, me, names, hid, run }: {
         seed={seed}
         hid={hid}
         names={names}
+        gallery={gallery}
         onDraw={(word, strokes) => run((x) => submitDrawing(x, me, word, strokes, Date.now()))}
         onGuess={(guess, ms) => run((x) => submitGuess(x, me, guess, ms, Date.now()))}
       />
@@ -607,13 +734,31 @@ function RoundView({ m, r, me, names, hid, run }: {
     )
   }
 
+  // 批次二精修遊戲：記憶翻牌 2.0（即時輪流搶分［對了續翻］＋非同步回合制）
+  if (r.game === 'memory') {
+    return (
+      <MemoryGame
+        m={m}
+        r={r}
+        me={me}
+        seed={seed}
+        difficulty={diff}
+        names={names}
+        onFlip={(idx) => run((x) => memoryFlip(x, me, idx, Date.now()))}
+        onPeekPick={(idx) => run((x) => memoryPeekPick(x, me, idx, Date.now()))}
+        onClearPeek={() => run((x) => memoryClearPeek(x, me, Date.now()))}
+        onStepTimeout={() => run((x) => memoryStepTimeout(x, me, Date.now()))}
+      />
+    )
+  }
+
   const oppLive = m.live?.[opp]
   const oppScore = r.scores[opp] ?? (oppLive?.r === m.round ? oppLive.s : null)
   if (me in r.scores) {
     return (
       <section className="game-section center">
         <p>已提交成績：<b>{fmtScore(r.game, r.scores[me])}</b></p>
-        <p className="muted">等待 {names[opp] ?? '對方'}{m.mode === 'live' && oppScore !== null ? `（即時 ${oppScore}）` : ''}…</p>
+        <p className="muted">等待 {names[opp] ?? '對方'}{m.mode === 'live' && oppScore !== null ? `（即時進度 ${oppScore}）` : ''}…</p>
       </section>
     )
   }
@@ -642,21 +787,18 @@ function RoundView({ m, r, me, names, hid, run }: {
     )
   }
 
-  if (phase === 'ready') {
-    return (
-      <section className="game-section center">
-        <GameArt game={r.game} size={96} />
-        <p><b>{GAMES[r.game].name}</b></p>
-        <button className="btn primary" onClick={() => { sfx('tap'); setPhase('playing') }}>開始</button>
-      </section>
-    )
-  }
-  const props = { seed, onDone: (s: number) => done(s), onLive }
+  // 批次二精修遊戲：數字競速 2.0（未來霓虹科技競技場）
   return (
-    <>
-      {m.mode === 'live' && <p className="opp-live">{names[opp] ?? '對方'}：{oppScore ?? '–'}</p>}
-      {r.game === 'memory' ? <Memory {...props} /> : <NumRace {...props} />}
-    </>
+    <NumRaceGame
+      seed={seed}
+      difficulty={diff}
+      liveMode={m.mode === 'live'}
+      meName={names[me] ?? '你'}
+      oppName={names[opp] ?? '對方'}
+      oppProgress={oppLive?.r === m.round ? oppLive.s : null}
+      onLive={onLive}
+      onDone={(score, meta) => done(score, meta)}
+    />
   )
 }
 
@@ -681,10 +823,17 @@ function Stats({ matches, me, household, onOpen }: { matches: Match[]; me: strin
           const s = playerStats(matches, p)
           return (
             <div key={p} className={`stat-card ${p === me ? 'me' : 'partner'}`}>
-              <b>{names[p] ?? '?'}</b>
+              <b className="stat-name">{names[p] ?? '?'}</b>
               <span className="stat-big">{s.wins} 勝</span>
-              <small>{s.losses} 負 · {s.draws} 和 · 勝率 {s.rate}%</small>
-              <small>連勝 {s.streak}（最高 {s.best}）· 贏彩頭 {s.stakesWon}</small>
+              <div className="stat-metrics">
+                <span>{s.losses} 負</span>
+                <span>{s.draws} 和</span>
+                <span>勝率 {s.rate}%</span>
+              </div>
+              <div className="stat-metrics">
+                <span>連勝 {s.streak}（最高 {s.best}）</span>
+                <span>彩頭 {s.stakesWon}</span>
+              </div>
               <div className="badges">{achievements(matches, p).filter((a) => a.ok).map((a) => <span key={a.id} title={a.title}>{a.emoji} {a.title}</span>)}</div>
             </div>
           )

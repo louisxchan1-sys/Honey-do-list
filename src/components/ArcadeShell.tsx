@@ -160,6 +160,22 @@ export function MatchHighlights({ m, me, names }: { m: Match; me: string; names:
         chips.push(`入球 ${lastRound.scores[me]} : ${lastRound.scores[opp]}`)
       }
     }
+    if (lastRound.game === 'memory') {
+      const opp = m.players.find((p) => p !== me)
+      if (opp && typeof lastRound.scores[me] === 'number' && typeof lastRound.scores[opp] === 'number') {
+        chips.push(`${names[me] ?? '你'} ${lastRound.scores[me]} : ${lastRound.scores[opp]} ${names[opp] ?? '對方'}`)
+      }
+      const myMeta = lastRound.meta?.[me]
+      if (myMeta?.maxCombo && myMeta.maxCombo >= 2) chips.push(`最高連對 ×${Math.min(4, myMeta.maxCombo)}`)
+      if (myMeta?.specials) chips.push(`功能卡 ${myMeta.specials} 次`)
+    }
+    if (lastRound.game === 'numrace') {
+      const opp = m.players.find((p) => p !== me)
+      if (typeof lastRound.scores[me] === 'number') chips.push(`你的用時 ${(lastRound.scores[me] / 1000).toFixed(1)} 秒`)
+      if (opp && typeof lastRound.scores[opp] === 'number') chips.push(`${names[opp] ?? '對方'} ${(lastRound.scores[opp] / 1000).toFixed(1)} 秒`)
+      const myMeta = lastRound.meta?.[me]
+      if (myMeta?.maxCombo && myMeta.maxCombo >= 3) chips.push(`最高連擊 ${myMeta.maxCombo}`)
+    }
   }
 
   return (

@@ -3,9 +3,11 @@ import { useEffect, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, type Timestamp } from 'firebase/firestore'
 import { db } from './firebase'
 import {
-  arenaRef, createMatch, heartbeat, liveScore, matchesCol, updateMatch,
-  writePinballInput, writePinballState, type ArenaFlipperInput, type NewMatch,
+  arenaRef, createMatch, galleryCol, heartbeat, liveScore, matchesCol, removeGalleryItem, saveGalleryItem, updateMatch,
+  writeDrawLiveCanvas, writePinballInput, writePinballState,
+  type ArenaFlipperInput, type DrawLiveCanvas, type NewMatch,
 } from './gameTx'
+import type { GalleryDraft, GalleryItem } from './draw'
 import { ASYNC_LIMIT_MS, expire, type Match, type MatchPatch } from './games'
 import type { PinballSnapshot } from './pinball'
 
@@ -97,6 +99,48 @@ export function usePinballOppInput(hid: string, mid: string, oppUid: string, ena
   }, [hid, mid, oppUid, enabled])
   return input
 }
+
+export const pushDrawLiveCanvas = (hid: string, mid: string, payload: DrawLiveCanvas) =>
+  writeDrawLiveCanvas(db!, hid, mid, payload)
+
+/** 訂閱你畫我猜即時畫布串流。 */
+export function useDrawLiveCanvas(hid: string, mid: string, enabled: boolean) {
+  const [live, setLive] = useState<DrawLiveCanvas | null>(null)
+  useEffect(() => {
+    if (!db || !enabled) return
+    return onSnapshot(
+      arenaRef(db, hid, mid, 'canvas'),
+      (d) => { if (d.exists()) setLive(d.data() as DrawLiveCanvas) },
+      (e) => console.error('draw live listener', e),
+    )
+  }, [hid, mid, enabled])
+  return live
+}
+
+/** 訂閱家庭「雙人畫廊」收藏列表（依最新排序）。 */
+export function useGallery(hid: string) {
+  const [items, setItems] = useState<GalleryItem[]>([])
+  useEffect(() => {
+    if (!db) return
+    return onSnapshot(
+      galleryCol(db, hid),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ ...(d.data({ serverTimestamps: 'estimate' }) as Omit<GalleryItem, 'id'>), id: d.id }))
+          .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
+        setItems(list)
+      },
+      (e) => console.error('gallery listener', e),
+    )
+  }, [hid])
+  return items
+}
+
+export const addToGallery = (hid: string, uid: string, draft: GalleryDraft) =>
+  saveGalleryItem(db!, hid, uid, draft)
+
+export const deleteGalleryItem = (hid: string, gid: string) =>
+  removeGalleryItem(db!, hid, gid)
 
 /** 每 ms 毫秒更新一次的時鐘。 */
 export function useNow(ms = 250) {
