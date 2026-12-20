@@ -533,3 +533,15 @@ body.typing .tabbar { display: none; }
 .pet-outfit img { image-rendering: pixelated; }
 .pet-outfit.on { border-color: var(--brand); }
 .pet-outfit:disabled { opacity: 0.45; }
+
+/* ---------- Trips ---------- */
+.trip-card { width: 100%; }
+.day-map { height: 240px; border-radius: var(--radius); overflow: hidden; margin: 8px 0 12px; background: var(--line); }
+.stops { list-style: none; padding: 0; margin: 0; }
+.stop { align-items: center; touch-action: manipulation; }
+.stop.dragging { position: relative; z-index: 2; box-shadow: 0 6px 18px rgb(60 40 20 / 0.18); }
+.stop-handle { flex: none; width: 28px; height: 42px; font-size: 20px; color: var(--muted); touch-action: none; cursor: grab; }
+.stop-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: #fff; font-size: 13px; font-weight: 700; }
+.stop-time { width: 120px; padding: 6px 10px; font-size: 15px; }
+.place-search gmp-place-autocomplete { width: 100%; }
+.place-sheet { min-height: 60dvh; }

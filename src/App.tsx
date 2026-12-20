@@ -12,6 +12,7 @@ import { Logo } from './components/Logo'
 import { Expenses } from './components/Expenses'
 import { Albums } from './components/Albums'
 import { Calendar } from './components/Calendar'
+import { Trips } from './components/Trips'
 import { TabBar, type Page } from './components/TabBar'
 import { PetPage } from './components/Pet'
 
@@ -61,7 +62,7 @@ function SignedIn({ user }: { user: User }) {
   return <Pages user={user} household={household} />
 }
 
-const PAGES: Page[] = ['tasks', 'calendar', 'chat', 'expenses', 'albums', 'pet']
+const PAGES: Page[] = ['tasks', 'calendar', 'chat', 'expenses', 'trips', 'albums', 'pet']
 const startParam = (name: string) => new URLSearchParams(location.search).get(name)
 const startPage = (): Page => PAGES.find((p) => p === startParam('page')) ?? 'tasks'
 
@@ -106,6 +107,8 @@ function Pages({ user, household }: { user: User; household: Household }) {
         <Expenses user={user} household={household} />
       ) : page === 'pet' ? (
         <PetPage householdId={hid} pet={pet} />
+      ) : page === 'trips' ? (
+        <Trips user={user} household={household} />
       ) : (
         <Albums user={user} household={household} />
       )}
