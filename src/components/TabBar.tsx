@@ -1,4 +1,4 @@
-export type Page = 'tasks' | 'calendar' | 'chat' | 'expenses' | 'albums'
+export type Page = 'tasks' | 'calendar' | 'chat' | 'expenses' | 'albums' | 'pet'
 
 export function TabBar({ page, onChange, unread }: { page: Page; onChange: (p: Page) => void; unread: number }) {
   return (
@@ -25,6 +25,10 @@ export function TabBar({ page, onChange, unread }: { page: Page; onChange: (p: P
       <button className={page === 'albums' ? 'on' : ''} onClick={() => onChange('albums')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 17l-5-5-9 8" /></svg>
         <span>相簿</span>
+      </button>
+      <button className={page === 'pet' ? 'on' : ''} onClick={() => onChange('pet')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20c0-4 3-7 7-7s7 3 7 7Z" /><path d="M7 13 6 5l4 3h4l4-3-1 8" /></svg>
+        <span>寵物</span>
       </button>
     </nav>
   )

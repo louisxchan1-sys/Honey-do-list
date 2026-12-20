@@ -4,8 +4,10 @@ import { addTask, deleteTask, markUrgentSeen, toggleTask, updateTask } from '../
 import { describeDue, todayISO } from '../lib/dates'
 import { haptic } from '../lib/haptics'
 import { notifyPartner, refreshPushToken } from '../lib/push'
+import type { PetDoc } from '../lib/pet'
 import type { Household, Task, TaskInput } from '../lib/types'
 import { Logo } from './Logo'
+import { PetBadge } from './Pet'
 import { SettingsSheet } from './SettingsSheet'
 import { TaskItem } from './TaskItem'
 import { TaskSheet } from './TaskSheet'
@@ -44,6 +46,8 @@ function groupOpen(tasks: Task[]) {
 }
 
 interface HomeProps {
+  pet: PetDoc | null
+  onOpenPet: () => void
   user: User
   household: Household
   tasks: Task[] | null
@@ -54,7 +58,7 @@ interface HomeProps {
   onMention: (taskId: string) => void
 }
 
-export function Home({ user, household, tasks, openTask, onOpened, onMention }: HomeProps) {
+export function Home({ user, household, tasks, openTask, onOpened, onMention, pet, onOpenPet }: HomeProps) {
   const [tab, setTab] = useState<'open' | 'done'>('open')
   const [filter, setFilter] = useState<Filter>('all')
   const [editing, setEditing] = useState<Task | 'new' | null>(null)
@@ -150,6 +154,7 @@ export function Home({ user, household, tasks, openTask, onOpened, onMention }: 
             <p className="muted small">星期{WEEKDAYS[now.getDay()]} {now.getMonth() + 1}月{now.getDate()}日</p>
           </div>
         </div>
+        <PetBadge pet={pet} onOpen={onOpenPet} />
         <button className="icon-btn tap" onClick={() => { haptic('tap'); setSettings(true) }} aria-label="設定">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" /></svg>
         </button>

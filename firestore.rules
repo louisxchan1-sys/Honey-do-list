@@ -50,6 +50,21 @@ service cloud.firestore {
         allow read, write: if signedIn() && isMember(hid);
       }
 
+      // 全家共用嘅寵物，只得一份 'state'。
+      match /pet/{petId} {
+        function validPet(p) {
+          return p.keys().hasOnly(['fullness', 'mood', 'lastFedAt', 'outfit', 'sick', 'healTasks'])
+            && p.fullness is number && p.fullness >= 0 && p.fullness <= 100
+            && p.mood is number && p.mood >= 0 && p.mood <= 100
+            && p.lastFedAt is number
+            && p.outfit in ['base', 'a', 'b']
+            && p.sick is bool
+            && p.healTasks is int && p.healTasks >= 0 && p.healTasks < 3;
+        }
+        allow read: if signedIn() && isMember(hid);
+        allow create, update: if signedIn() && isMember(hid) && petId == 'state' && validPet(request.resource.data);
+      }
+
       // 相簿入口：Google 相簿共享連結。'pet' 係奶油撻嗰本（固定 id），其餘係兩人嘅相簿。
       match /albums/{albumId} {
         function validAlbum(a) {
