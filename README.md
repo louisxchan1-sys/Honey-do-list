@@ -66,6 +66,8 @@ npm run dev
 
 用 Firebase 模擬器測試（不用真專案）：`.env.local` 設 `VITE_USE_EMULATOR=true`、`VITE_FIREBASE_PROJECT_ID=demo-honey`、`VITE_FIREBASE_API_KEY=demo`，再執行 `npx firebase-tools emulators:start --only auth,firestore --project demo-honey`。
 
+Firestore 規則測試：`npm run test:rules`（用模擬器，需要 Java 25 或以上）。
+
 ## 資料結構
 
 - `users/{uid}`：`householdId`、`joinCode`、`fcmTokens`（開了通知的裝置）

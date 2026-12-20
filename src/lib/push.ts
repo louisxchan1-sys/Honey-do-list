@@ -2,6 +2,7 @@ import { getApp } from 'firebase/app'
 import { deleteToken, getMessaging, getToken, isSupported } from 'firebase/messaging'
 import { arrayRemove, arrayUnion, doc, getDoc, setDoc } from 'firebase/firestore'
 import { auth, db, isConfigured } from './firebase'
+import { debounceBatch } from './shopping'
 
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY as string | undefined
 const TOKEN_KEY = 'honeydo.fcmToken'
@@ -108,10 +109,26 @@ export function notifyChat(householdId: string, messageId: string) {
   return callNotify({ householdId, messageId, kind: 'chat' })
 }
 
+const SHOP_NOTIFY_WAIT = 60_000
+const shopBatchers = new Map<string, (itemId: string) => void>()
+
+/**
+ * 購物清單加咗嘢：1 分鐘內冇再加先通知一次（「X 加咗 3 項：…」）。
+ * shortcut: 計時只喺 app 開住時行，1 分鐘內關 app 會漏發；要保證送達就改用伺服器排程。
+ */
+export function notifyShopping(householdId: string, itemId: string) {
+  let add = shopBatchers.get(householdId)
+  if (!add) {
+    add = debounceBatch<string>(SHOP_NOTIFY_WAIT, (itemIds) => callNotify({ householdId, itemIds, kind: 'shopping' }))
+    shopBatchers.set(householdId, add)
+  }
+  add(itemId)
+}
+
 /** A push to this person's own devices, right after turning notifications on. */
 export const sendTestPush = () => callNotify({ kind: 'test' })
 
-async function callNotify(payload: Record<string, string>) {
+async function callNotify(payload: Record<string, string | string[]>) {
   try {
     const idToken = await auth?.currentUser?.getIdToken()
     if (!idToken) return

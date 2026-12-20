@@ -117,6 +117,32 @@ service cloud.firestore {
           && request.resource.data.createdBy == resource.data.createdBy;
       }
 
+      // 購物清單：兩人共用。未買嘅冇購買者；剔買要記自己同伺服器時間；「清除已買」= cleared。
+      // 「最近買過」重新加入 = 同一份文件變返新項（加入者改做自己、時間重計）。
+      match /shopping/{itemId} {
+        function validShop(s) {
+          return s.keys().hasOnly(['name', 'qty', 'category', 'done', 'boughtBy', 'boughtAt', 'cleared', 'createdBy', 'createdAt'])
+            && s.keys().hasAll(['name', 'qty', 'category', 'done', 'boughtBy', 'boughtAt', 'cleared', 'createdBy', 'createdAt'])
+            && s.name is string && s.name.size() > 0 && s.name.size() <= 60
+            && s.qty is string && s.qty.size() <= 20
+            && s.category in ['produce', 'meat', 'dairy', 'pantry', 'household', 'other']
+            && s.done is bool && s.cleared is bool && s.createdBy is string
+            && (s.done
+              ? s.boughtBy is string && s.boughtAt is timestamp
+              : s.boughtBy == null && s.boughtAt == null && s.cleared == false);
+        }
+        allow read, delete: if signedIn() && isMember(hid);
+        allow create: if signedIn() && isMember(hid) && validShop(request.resource.data)
+          && request.resource.data.done == false
+          && request.resource.data.createdBy == uid() && request.resource.data.createdAt == request.time;
+        allow update: if signedIn() && isMember(hid) && validShop(request.resource.data)
+          && ((request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt)
+            || (request.resource.data.createdBy == uid() && request.resource.data.createdAt == request.time))
+          && (!request.resource.data.done
+            || (request.resource.data.boughtBy == resource.data.boughtBy && request.resource.data.boughtAt == resource.data.boughtAt)
+            || (request.resource.data.boughtBy == uid() && request.resource.data.boughtAt == request.time));
+      }
+
       // 聊天室訊息。只可以收回自己嘅（清空內容，唔可以刪），反應每人一個，冇得改字。
       match /messages/{mid} {
         function validNew(m) {

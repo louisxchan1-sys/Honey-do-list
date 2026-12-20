@@ -1,6 +1,6 @@
 import { adminAuth, adminDb, dueLabel, pushToUser, type PushMessage } from './_lib/admin.js'
 
-type Kind = 'created' | 'assigned' | 'completed' | 'chat' | 'test'
+type Kind = 'created' | 'assigned' | 'completed' | 'chat' | 'shopping' | 'test'
 
 /** The partner counts as 「喺聊天室」 if their app said so within this long. */
 const ACTIVE_MS = 45_000
@@ -20,10 +20,11 @@ export async function POST(request: Request) {
     return Response.json({ error: 'bad token' }, { status: 401 })
   }
 
-  const { householdId, taskId, messageId, kind } = (await request.json().catch(() => ({}))) as {
+  const { householdId, taskId, messageId, itemIds, kind } = (await request.json().catch(() => ({}))) as {
     householdId?: string
     taskId?: string
     messageId?: string
+    itemIds?: unknown
     kind?: Kind
   }
 
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
     return Response.json({ sent })
   }
   if (kind === 'chat') return notifyChat(uid, householdId, messageId)
+  if (kind === 'shopping') return notifyShopping(uid, householdId, itemIds)
   if (!householdId || !taskId || (kind !== 'created' && kind !== 'assigned' && kind !== 'completed')) {
     return Response.json({ error: 'bad request' }, { status: 400 })
   }
@@ -79,6 +81,35 @@ async function notifyChat(uid: string, householdId?: string, messageId?: string)
   if (body.length > 140) body = body.slice(0, 139) + '…'
   const sent = await pushToUser(partner, { title: `💬 ${actor}`, body, tag: `chat-${householdId}`, url: '/?page=chat' })
   return Response.json({ sent })
+}
+
+/** 購物清單：app 1 分鐘內加咗嘅項目合併成一條；伺服器自己讀返項目，只講仲喺清單、由佢加嘅嘢。 */
+async function notifyShopping(uid: string, householdId: string | undefined, itemIds: unknown) {
+  const ids = Array.isArray(itemIds) ? [...new Set(itemIds)].filter((x): x is string => typeof x === 'string' && /^[\w-]{1,64}$/.test(x)) : []
+  if (!householdId || !ids.length || ids.length > 50) return Response.json({ error: 'bad request' }, { status: 400 })
+
+  const db = adminDb()
+  const household = (await db.doc(`households/${householdId}`).get()).data()
+  const members = (household?.members as string[] | undefined) ?? []
+  if (!members.includes(uid)) return Response.json({ error: 'not a member' }, { status: 403 })
+  const partner = members.find((m) => m !== uid)
+  if (!partner) return Response.json({ sent: 0 })
+
+  const snaps = await db.getAll(...ids.map((id) => db.doc(`households/${householdId}/shopping/${id}`)))
+  const names = snaps
+    .map((d) => d.data())
+    .filter((it) => it && it.createdBy === uid && !it.done && !it.cleared)
+    .map((it) => String(it!.name))
+  if (!names.length) return Response.json({ sent: 0 })
+
+  const actor = (household?.memberNames?.[uid] as string | undefined) ?? '伴侶'
+  return Response.json({ sent: await pushToUser(partner, shoppingMessage(householdId, actor, names)) })
+}
+
+function shoppingMessage(householdId: string, actor: string, names: string[]): PushMessage {
+  let body = `${actor} 加咗 ${names.length} 項：${names.join('、')}`
+  if (body.length > 140) body = body.slice(0, 139) + '…'
+  return { title: '🛒 購物清單', body, tag: `shopping-${householdId}`, url: '/?page=shopping' }
 }
 
 /** Decide what (if anything) the partner should hear about this task. */

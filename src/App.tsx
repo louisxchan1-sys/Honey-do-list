@@ -5,6 +5,7 @@ import type { Household } from './lib/types'
 import { ensureProfile, useAuthUser, useHousehold, useHouseholdId, usePet, useTasks } from './lib/data'
 import { unreadCount, useChatReads, useMessages } from './lib/chat'
 import { Chat } from './components/Chat'
+import { Shopping } from './components/Shopping'
 import { Home } from './components/Home'
 import { Onboarding } from './components/Onboarding'
 import { SignIn } from './components/SignIn'
@@ -62,7 +63,7 @@ function SignedIn({ user }: { user: User }) {
   return <Pages user={user} household={household} />
 }
 
-const PAGES: Page[] = ['tasks', 'calendar', 'chat', 'expenses', 'trips', 'albums', 'pet']
+const PAGES: Page[] = ['tasks', 'calendar', 'chat', 'shopping', 'expenses', 'trips', 'albums', 'pet']
 const startParam = (name: string) => new URLSearchParams(location.search).get(name)
 const startPage = (): Page => PAGES.find((p) => p === startParam('page')) ?? 'tasks'
 
@@ -103,6 +104,8 @@ function Pages({ user, household }: { user: User; household: Household }) {
       ) : page === 'chat' ? (
         <Chat user={user} household={household} messages={messages} reads={reads} tasks={tasks}
           mention={mention} setMention={setMention} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }} />
+      ) : page === 'shopping' ? (
+        <Shopping user={user} household={household} />
       ) : page === 'expenses' ? (
         <Expenses user={user} household={household} />
       ) : page === 'pet' ? (
