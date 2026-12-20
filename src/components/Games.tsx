@@ -1,41 +1,94 @@
-// 小遊戲專區：大廳（雙欄貓咪卡）、開局、對局畫面、戰績、詞庫。
+// 貓咪大廳 2.0：精品立體卡片、開局難度／單局預設設定、邀請卡、對局容器、戰績與詞庫。
 import { useEffect, useRef, useState } from 'react'
 import type { User } from 'firebase/auth'
+import { isRefinedGame } from '../lib/arcadePrefs'
 import {
-  BUILTIN_WORDS, GAMES, VERSUS, accept, achievements, canPlay, coopBest, current, editStake, expire, forfeit, matchTitle,
-  monthlyChampion, move, need, other, perGame, pickFirst, playerStats, randomMove, roundWinners, submitDrawing, submitGuess,
-  submitScore, validStake, voteCancel, waitingOn, MOVE_MS, type GameChoice, type GameId, type Match, type Mode, type Stake,
+  BUILTIN_WORDS, DIFFICULTIES, DIFFICULTY_LABEL, GAMES, VERSUS, accept, achievements, blackMarkOf, canPlay, coopBest, current,
+  defaultBestOf, difficultyRuleSummary, editStake, expire, forfeit, formatLabel, matchDifficulty, matchTitle, monthlyChampion,
+  move, moveLimitMs, other, perGame, pickFirst, playerStats, randomMove, requestUndo, respondUndo, roundWinners,
+  submitDrawing, submitGuess, submitHeadToHeadResult, submitScore, validStake, voteCancel, waitingOn,
+  type BestOf, type Difficulty, type GameChoice, type GameId, type Match, type Mode, type Stake,
 } from '../lib/games'
-import { act, addWord, beat, deleteWord, newMatch, pushScore, useNow, useGameWords, type LiveMatch } from '../lib/gamesDb'
+import { act, addWord, beat, deleteWord, newMatch, pushScore, useGameWords, useNow, type LiveMatch } from '../lib/gamesDb'
 import { isMuted, setMuted, sfx } from '../lib/sfx'
 import type { Household } from '../lib/types'
+import { MatchHighlights } from './ArcadeShell'
+import { CatTapGame } from './CatTapGame'
+import { Connect4Game } from './Connect4Game'
 import { DrawGuess } from './DrawGuess'
 import { Confetti, GameArt } from './GameArt'
-import { Board, CatTap, Memory, NumRace, Pinball } from './GamePlay'
+import { Memory, NumRace } from './GamePlay'
+import { GomokuGame } from './GomokuGame'
+import { PinballGame } from './PinballGame'
 
 const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
 const WHEEL_DEFAULT = ['洗碗', '倒垃圾', '按摩十分鐘', '請飲珍奶']
 const ALL: GameId[] = [...VERSUS, 'draw']
 
-interface Props { user: User; household: Household; matches: LiveMatch[] | null; openMatch: string | null; setOpenMatch: (id: string | null) => void }
+interface RematchPreset {
+  choice: GameChoice | 'draw'
+  mode?: Mode
+  bestOf?: BestOf
+  difficulty?: Difficulty
+}
+
+interface Props {
+  user: User
+  household: Household
+  matches: LiveMatch[] | null
+  openMatch: string | null
+  setOpenMatch: (id: string | null) => void
+}
 
 export function Games({ user, household, matches, openMatch, setOpenMatch }: Props) {
   const me = user.uid
   const partner = household.members.find((m) => m !== me)
-  const [creating, setCreating] = useState<GameChoice | 'draw' | null>(null)
+  const [creating, setCreating] = useState<RematchPreset | null>(null)
   const [muted, setMute] = useState(isMuted)
   const m = matches?.find((x) => x.id === openMatch)
-  if (m) return <MatchView key={m.id} m={m} me={me} household={household} onClose={() => setOpenMatch(null)} onRematch={() => setCreating(m.kind === 'coop' ? 'draw' : m.games.length > 1 ? 'mixed' : m.games[0])} creating={creating} setCreating={setCreating} setOpenMatch={setOpenMatch} />
 
-  const open = (matches ?? []).filter((x) => x.status === 'pending' || x.status === 'active')
+  if (m) {
+    return (
+      <MatchView
+        key={m.id}
+        m={m}
+        me={me}
+        household={household}
+        onClose={() => setOpenMatch(null)}
+        onRematch={() =>
+          setCreating({
+            choice: m.kind === 'coop' ? 'draw' : m.games.length > 1 ? 'mixed' : m.games[0],
+            mode: m.mode,
+            bestOf: (m.bestOf === 1 || m.bestOf === 3 || m.bestOf === 5 ? m.bestOf : 1),
+            difficulty: matchDifficulty(m),
+          })
+        }
+        creating={creating}
+        setCreating={setCreating}
+        setOpenMatch={setOpenMatch}
+      />
+    )
+  }
+
+  const open = (matches ?? [])
+    .filter((x) => x.status === 'pending' || x.status === 'active')
     .sort((a, b) => Number(waitingOn(b).includes(me)) - Number(waitingOn(a).includes(me)))
+
   return (
     <div className="app games">
       <header className="topbar">
         <h1>小遊戲</h1>
-        <button className="link tap" onClick={() => { setMuted(!muted); setMute(!muted) }} aria-label={muted ? '開聲' : '靜音'}>{muted ? '🔇' : '🔊'}</button>
+        <button
+          className="link tap"
+          onClick={() => { setMuted(!muted); setMute(!muted) }}
+          aria-label={muted ? '開啟音效' : '靜音'}
+        >
+          {muted ? '🔇' : '🔊'}
+        </button>
       </header>
-      {!partner ? <p className="banner">伴侶加入之後先可以一齊玩。</p> : (
+      {!partner ? (
+        <p className="banner">伴侶加入後即可一起對戰。</p>
+      ) : (
         <>
           {open.length > 0 && (
             <section className="game-section">
@@ -43,112 +96,189 @@ export function Games({ user, household, matches, openMatch, setOpenMatch }: Pro
               {open.map((x) => <MatchRow key={x.id} m={x} me={me} household={household} onOpen={() => setOpenMatch(x.id)} />)}
             </section>
           )}
-          <div className="lobby">
+          <div className="lobby lobby-v2">
             {ALL.map((g) => (
-              <button key={g} className="lobby-card tap" onClick={() => { sfx('tap'); setCreating(g) }}>
-                <GameArt game={g} size={72} />
-                <b>{GAMES[g].name}</b>
-                <small>{GAMES[g].blurb}</small>
-                {GAMES[g].coop && <span className="pill both">合作</span>}
+              <button
+                key={g}
+                className={`lobby-card lobby-card-v2 tap ${isRefinedGame(g) ? 'featured' : ''}`}
+                onClick={() => { sfx('tap'); setCreating({ choice: g }) }}
+              >
+                <div className="lobby-thumb">
+                  <GameArt game={g} size={82} />
+                </div>
+                <b className="lobby-name">{GAMES[g].name}</b>
+                {GAMES[g].coop ? (
+                  <span className="pill both">合作</span>
+                ) : !GAMES[g].async ? (
+                  <span className="pill live-tag">即時</span>
+                ) : null}
               </button>
             ))}
-            <button className="lobby-card tap alt" onClick={() => setCreating('random')}><span className="lobby-emoji">🎲</span><b>隨機一款</b><small>由貓抽</small></button>
-            <button className="lobby-card tap alt" onClick={() => setCreating('mixed')}><span className="lobby-emoji">🏆</span><b>綜合賽</b><small>抽三款唔重複</small></button>
+            <button className="lobby-card lobby-card-v2 tap alt" onClick={() => { sfx('tap'); setCreating({ choice: 'random' }) }}>
+              <span className="lobby-emoji" aria-hidden="true">🎲</span>
+              <b className="lobby-name">隨機一款</b>
+            </button>
+            <button className="lobby-card lobby-card-v2 tap alt wide" onClick={() => { sfx('tap'); setCreating({ choice: 'mixed' }) }}>
+              <span className="lobby-emoji" aria-hidden="true">🏆</span>
+              <b className="lobby-name">隨機三款綜合賽</b>
+            </button>
           </div>
           <Stats matches={matches ?? []} me={me} household={household} onOpen={setOpenMatch} />
           <WordBank hid={household.id} me={me} />
         </>
       )}
-      {creating && partner && <NewMatchSheet choice={creating} hid={household.id} me={me} partner={partner}
-        onClose={() => setCreating(null)} onCreated={(id) => { setCreating(null); setOpenMatch(id) }} />}
+      {creating && partner && (
+        <NewMatchSheet
+          preset={creating}
+          hid={household.id}
+          me={me}
+          partner={partner}
+          onClose={() => setCreating(null)}
+          onCreated={(id) => { setCreating(null); setOpenMatch(id) }}
+        />
+      )}
     </div>
   )
 }
 
 const statusLabel = (m: Match, me: string, names: Record<string, string>) => {
-  if (m.status === 'pending') return m.accepted.includes(me) ? '等對方同意' : '待接受'
-  if (m.status === 'active') return waitingOn(m).includes(me) ? '輪到你' : '等對方'
+  if (m.status === 'pending') return m.accepted.includes(me) ? '等待同意' : '待接受'
+  if (m.status === 'active') return waitingOn(m).includes(me) ? '輪到你' : '等待對方'
   if (m.status === 'void') return '逾期作廢'
   if (m.status === 'cancelled') return '已取消'
   if (m.kind === 'coop') return `合作 ${m.score} 分`
   if (m.winner === 'draw') return '和局'
-  return `${m.winner === me ? '你' : names[m.winner!] ?? '對方'}贏${m.endReason === 'forfeit' ? '（斷線判負）' : ''}`
+  return `${m.winner === me ? '你' : names[m.winner!] ?? '對方'}勝${m.endReason === 'forfeit' ? '（斷線判負）' : ''}`
 }
 
 export function MatchRow({ m, me, household, onOpen }: { m: Match; me: string; household: Household; onOpen: () => void }) {
   const mine = waitingOn(m).includes(me)
+  const diff = matchDifficulty(m)
   return (
     <button className={`match-row tap ${mine ? 'mine' : ''}`} onClick={onOpen}>
-      <GameArt game={m.games[0]} size={40} />
+      <GameArt game={m.games[0]} size={44} />
       <span className="match-row-text">
-        <b>{matchTitle(m)}</b>
-        <small>{m.mode === 'live' ? '即時' : '非同步'}{m.kind === 'versus' ? ` · ${m.bestOf} 局 ${need(m.bestOf)} 勝` : ''}{m.stakeResult && ` · 彩頭：${m.stakeResult}`}</small>
+        <span className="match-row-head">
+          <b>{matchTitle(m)}</b>
+          {m.kind === 'versus' && <span className={`diff-badge diff-${diff}`}>{DIFFICULTY_LABEL[diff]}</span>}
+        </span>
+        <small>
+          {m.mode === 'live' ? '即時' : '非同步'} · {formatLabel(m)}
+          {m.stakeResult ? ` · 彩頭：${m.stakeResult}` : ''}
+        </small>
       </span>
       <span className={`pill ${mine ? 'me' : 'partner'}`}>{statusLabel(m, me, household.memberNames)}</span>
     </button>
   )
 }
 
-/** 聊天室邀請卡／結果卡。 */
+/** 聊天室邀請卡／結果卡：清楚標示賽制與共用難度。 */
 export function MatchCard({ id, matches, me, household, onOpen }: { id: string; matches: Match[] | null; me: string; household: Household; onOpen: () => void }) {
   const m = matches?.find((x) => x.id === id)
   if (!m) return <div className="mention gone">{matches === null ? '載入中…' : '對局已刪除'}</div>
   const ended = m.status !== 'pending' && m.status !== 'active'
+  const diff = matchDifficulty(m)
   return (
-    <button className="mention match-card" onClick={e => { e.stopPropagation(); onOpen() }}>
-      <GameArt game={m.games[0]} size={44} />
+    <button className="mention match-card" onClick={(e) => { e.stopPropagation(); onOpen() }}>
+      <GameArt game={m.games[0]} size={46} />
       <span>
-        <b>{ended ? '🎮 對局結果' : '🎮 一齊玩'}：{matchTitle(m)}</b>
-        <small>{statusLabel(m, me, household.memberNames)}{m.stakeResult ? ` · 彩頭：${m.stakeResult}` : m.status === 'pending' && m.stake.kind !== 'none' ? ' · 有彩頭' : ''}</small>
+        <b>{ended ? '🎮 對局結果' : '🎮 挑戰邀請'}：{matchTitle(m)}</b>
+        <small>
+          {m.kind === 'versus' ? `${formatLabel(m)} · ${DIFFICULTY_LABEL[diff]} · ` : ''}
+          {statusLabel(m, me, household.memberNames)}
+          {m.stakeResult ? ` · 彩頭：${m.stakeResult}` : m.status === 'pending' && m.stake.kind !== 'none' ? ' · 有彩頭' : ''}
+        </small>
       </span>
     </button>
   )
 }
 
-function NewMatchSheet({ choice: initial, hid, me, partner, onClose, onCreated }: {
-  choice: GameChoice | 'draw'; hid: string; me: string; partner: string; onClose: () => void; onCreated: (id: string) => void
+function NewMatchSheet({ preset, hid, me, partner, onClose, onCreated }: {
+  preset: RematchPreset; hid: string; me: string; partner: string; onClose: () => void; onCreated: (id: string) => void
 }) {
-  const [choice, setChoice] = useState(initial)
+  const [choice, setChoice] = useState<GameChoice | 'draw'>(preset.choice)
   const coop = choice === 'draw'
+  const mixed = choice === 'mixed'
   const liveOnly = choice !== 'random' && choice !== 'mixed' && !canPlay(choice, 'async')
-  const [mode, setMode] = useState<Mode>('live')
-  const [bestOf, setBestOf] = useState<3 | 5>(3)
+  const [mode, setMode] = useState<Mode>(preset.mode ?? 'live')
+  const [bestOf, setBestOf] = useState<BestOf>(preset.bestOf ?? defaultBestOf(preset.choice))
+  const [difficulty, setDifficulty] = useState<Difficulty>(preset.difficulty ?? 'standard')
   const [stake, setStake] = useState<Stake>({ kind: 'none' })
   const [busy, setBusy] = useState(false)
   const m = liveOnly ? 'live' : mode
+  const effectiveBestOf: BestOf = mixed && bestOf === 1 ? 3 : bestOf
+  const ruleSummary = !coop ? difficultyRuleSummary(choice, difficulty) : ''
+
+  const selectChoice = (next: GameChoice | 'draw') => {
+    sfx('tap')
+    setChoice(next)
+    setBestOf(defaultBestOf(next))
+  }
+
   const submit = () => {
     setBusy(true)
-    fire(newMatch(hid, me, partner, { choice, mode: m, bestOf, stake: coop ? { kind: 'none' } : stake }).then((id) => { sfx('good'); onCreated(id) }).finally(() => setBusy(false)))
+    fire(
+      newMatch(hid, me, partner, {
+        choice,
+        mode: m,
+        bestOf: coop ? 5 : effectiveBestOf,
+        difficulty,
+        stake: coop ? { kind: 'none' } : stake,
+      })
+        .then((id) => { sfx('good'); onCreated(id) })
+        .finally(() => setBusy(false)),
+    )
   }
+
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet new-match-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-handle" />
-        <h2>開一局</h2>
+        <h2>開局設定</h2>
         <div className="chips">
           {[...ALL, 'random', 'mixed'].map((g) => (
-            <button key={g} className={`chip ${choice === g ? 'on' : ''}`} onClick={() => setChoice(g as GameChoice)}>
+            <button key={g} className={`chip ${choice === g ? 'on' : ''}`} onClick={() => selectChoice(g as GameChoice | 'draw')}>
               {g === 'random' ? '🎲 隨機' : g === 'mixed' ? '🏆 綜合賽' : GAMES[g as GameId].name}
             </button>
           ))}
         </div>
+
+        <span className="label">對戰方式</span>
         <div className="segmented">
-          <button className={m === 'live' ? 'on' : ''} onClick={() => setMode('live')}>即時</button>
-          <button className={m === 'async' ? 'on' : ''} disabled={liveOnly} onClick={() => setMode('async')}>非同步</button>
+          <button className={m === 'live' ? 'on' : ''} onClick={() => { sfx('tap'); setMode('live') }}>即時對戰</button>
+          <button className={m === 'async' ? 'on' : ''} disabled={liveOnly} onClick={() => { sfx('tap'); setMode('async') }}>非同步</button>
         </div>
-        {m === 'async' && <p className="muted small">輪到你起計 48 小時，逾期整場作廢。</p>}
+        {m === 'async' && <p className="muted small">輪到後 48 小時內未行動將作廢。</p>}
+
         {!coop && (
           <>
+            <span className="label">賽制</span>
             <div className="segmented">
-              <button className={bestOf === 3 ? 'on' : ''} onClick={() => setBestOf(3)}>三局兩勝</button>
-              <button className={bestOf === 5 ? 'on' : ''} onClick={() => setBestOf(5)}>五局三勝</button>
+              {!mixed && (
+                <button className={effectiveBestOf === 1 ? 'on' : ''} onClick={() => { sfx('tap'); setBestOf(1) }}>單局快玩</button>
+              )}
+              <button className={effectiveBestOf === 3 ? 'on' : ''} onClick={() => { sfx('tap'); setBestOf(3) }}>三局兩勝</button>
+              <button className={effectiveBestOf === 5 ? 'on' : ''} onClick={() => { sfx('tap'); setBestOf(5) }}>五局三勝</button>
             </div>
+
+            <span className="label">共用難度</span>
+            <div className="segmented diff-seg">
+              {DIFFICULTIES.map((d) => (
+                <button key={d} className={difficulty === d ? `on diff-${d}` : ''} onClick={() => { sfx('tap'); setDifficulty(d) }}>
+                  {DIFFICULTY_LABEL[d]}
+                </button>
+              ))}
+            </div>
+            {ruleSummary && <p className="rule-note">{ruleSummary}</p>}
+
+            <span className="label">彩頭</span>
             <StakeEditor stake={stake} onChange={setStake} />
           </>
         )}
+
         <div className="sheet-actions">
           <button className="btn ghost" onClick={onClose}>取消</button>
-          <button className="btn primary" disabled={busy || (!coop && !validStake(stake))} onClick={submit}>邀請對方</button>
+          <button className="btn primary" disabled={busy || (!coop && !validStake(stake))} onClick={submit}>發出邀請</button>
         </div>
       </div>
     </div>
@@ -178,7 +308,7 @@ function StakeEditor({ stake, onChange }: { stake: Stake; onChange: (s: Stake) =
         <button className={stake.kind === 'wheel' ? 'on' : ''} onClick={() => onChange({ kind: 'wheel', options: WHEEL_DEFAULT })}>轉盤</button>
       </div>
       {stake.kind === 'text' && (
-        <input className="field" placeholder="輸咗要做咩？例如：洗一星期碗" maxLength={60} value={stake.text}
+        <input className="field" placeholder="輸家待辦內容，例如：洗碗" maxLength={60} value={stake.text}
           onChange={(e) => onChange({ kind: 'text', text: e.target.value })} />
       )}
       {stake.kind === 'wheel' && (
@@ -189,12 +319,12 @@ function StakeEditor({ stake, onChange }: { stake: Stake; onChange: (s: Stake) =
               <span>{i + 1}</span>
               <input className="field" maxLength={30} value={o} aria-label={`轉盤第 ${i + 1} 項`}
                 onChange={(e) => onChange({ kind: 'wheel', options: stake.options.map((x, j) => (j === i ? e.target.value : x)) })} />
-              <button className="link" disabled={stake.options.length <= 2} aria-label="刪除呢項"
+              <button className="link" disabled={stake.options.length <= 2} aria-label="刪除此項"
                 onClick={() => onChange({ kind: 'wheel', options: stake.options.filter((_, j) => j !== i) })}>✕</button>
             </div>
           ))}
-          {stake.options.length < 8 && <button className="link" onClick={() => onChange({ kind: 'wheel', options: [...stake.options, ''] })}>＋ 加一項</button>}
-          <p className="muted small">輸家完場時轉一次，結果自動變成佢嘅待辦。</p>
+          {stake.options.length < 8 && <button className="link" onClick={() => onChange({ kind: 'wheel', options: [...stake.options, ''] })}>＋ 新增選項</button>}
+          <p className="muted small">完場時抽出結果並自動派發至輸家待辦。</p>
         </div>
       )}
     </div>
@@ -204,8 +334,14 @@ function StakeEditor({ stake, onChange }: { stake: Stake; onChange: (s: Stake) =
 const stakeLabel = (s: Stake) => (s.kind === 'none' ? '無彩頭' : s.kind === 'text' ? s.text : `轉盤：${s.options.join('／')}`)
 
 interface ViewProps {
-  m: LiveMatch; me: string; household: Household; onClose: () => void; onRematch: () => void
-  creating: GameChoice | 'draw' | null; setCreating: (c: GameChoice | 'draw' | null) => void; setOpenMatch: (id: string | null) => void
+  m: LiveMatch
+  me: string
+  household: Household
+  onClose: () => void
+  onRematch: () => void
+  creating: RematchPreset | null
+  setCreating: (c: RematchPreset | null) => void
+  setOpenMatch: (id: string | null) => void
 }
 
 function MatchView({ m, me, household, onClose, onRematch, creating, setCreating, setOpenMatch }: ViewProps) {
@@ -213,15 +349,16 @@ function MatchView({ m, me, household, onClose, onRematch, creating, setCreating
   const names = household.memberNames
   const opp = other(m, me)
   const r = current(m)
+  const diff = matchDifficulty(m)
   const run = (change: (x: Match) => ReturnType<typeof accept>, onError?: () => void) =>
-    act(hid, m.id, me, x => expire(x, Date.now()) ?? (x.round === m.round ? change(x) : null))
-      .catch(e => { console.error(e); onError?.() })
+    act(hid, m.id, me, (x) => expire(x, Date.now()) ?? (x.round === m.round ? change(x) : null))
+      .catch((e) => { console.error(e); onError?.() })
   const [editing, setEditing] = useState<Stake | null>(null)
   const [party, setParty] = useState(false)
   const ended = m.status !== 'pending' && m.status !== 'active'
   const now = useNow(1000)
 
-  // 完場聲效同灑花（只喺睇緊嗰陣變完場先播）
+  // 完場慶祝音效與灑花
   const wasActive = useRef(m.status === 'active')
   useEffect(() => {
     if (!wasActive.current || !ended) { wasActive.current = m.status === 'active'; return }
@@ -243,6 +380,7 @@ function MatchView({ m, me, household, onClose, onRematch, creating, setCreating
     const t = setInterval(() => fire(beat(hid, m.id, me)), 10_000)
     return () => clearInterval(t)
   }, [live, hid, m.id, me])
+
   const myBeat = m.hb?.[me]?.toMillis?.() ?? 0
   const oppBeat = m.hb?.[opp]?.toMillis?.() ?? (m.rounds.r0?.moveAt ?? 0)
   useEffect(() => {
@@ -254,57 +392,87 @@ function MatchView({ m, me, household, onClose, onRematch, creating, setCreating
     }
   }, [live, myBeat, oppBeat]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 即時五子棋／四連棋：輪到我超過 15 秒就代我隨機落一步。
-  // shortcut: 用兩部機各自嘅時鐘，差幾秒冇所謂；要嚴格就用伺服器時間。
+  // 即時五子棋／四連棋超時代落（依難度時限，高手黑棋自動避開禁手格；悔棋請求中暫停超時）
   useEffect(() => {
-    if (!live || !r || r.turn !== me || now - r.moveAt < MOVE_MS) return
-    run((x) => { const c = current(x); return c ? move(x, me, randomMove(c.game, c.board, Math.random), Date.now()) : null })
-  }, [live, r?.turn, r?.moveAt, Math.floor(now / 1000)]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!live || !r || r.turn !== me || r.undoReq) return
+    const limit = moveLimitMs(r.game, diff)
+    if (now - r.moveAt < limit) return
+    run((x) => {
+      const c = current(x)
+      if (!c || c.undoReq) return null
+      const xd = matchDifficulty(x)
+      const blackChar = c.game === 'gomoku' ? blackMarkOf(x, c) : undefined
+      const meMark = me === x.players[0] ? 'a' : 'b'
+      const chosen = randomMove(c.game, c.board, Math.random, xd, meMark === blackChar ? blackChar : undefined)
+      return chosen === undefined ? null : move(x, me, chosen, Date.now())
+    })
+  }, [live, r?.turn, r?.moveAt, r?.undoReq, diff, Math.floor(now / 1000)]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const wins = roundWinners(m)
   const tally = (p: string) => wins.filter((w) => w === p).length
+
   return (
     <div className="app games">
       {party && <Confetti />}
       <header className="topbar">
         <button className="link tap" onClick={onClose}>‹ 大廳</button>
         <h1 className="match-title">{matchTitle(m)}</h1>
-        <span className="muted small">{m.mode === 'live' ? '即時' : '非同步'}</span>
+        <span className="match-meta-pills">
+          {m.kind === 'versus' && <span className={`diff-badge diff-${diff}`}>{DIFFICULTY_LABEL[diff]}</span>}
+          <span className="muted small">{m.mode === 'live' ? '即時' : '非同步'}</span>
+        </span>
       </header>
 
-      {m.kind === 'versus' && m.status !== 'pending' && (
+      {m.kind === 'versus' && m.status !== 'pending' && (m.bestOf > 1 || ended) && (
         <div className="scoreline">
           <span className="me">{names[me] ?? '我'} <b>{tally(me)}</b></span>
-          <small>{m.bestOf} 局 {need(m.bestOf)} 勝{r && !ended ? ` · 第 ${m.round + 1} 局 ${GAMES[r.game].name}` : ''}</small>
+          <small>{formatLabel(m)}{r && !ended && m.bestOf > 1 ? ` · 第 ${m.round + 1} 局 ${GAMES[r.game].name}` : ''}</small>
           <span className="partner"><b>{tally(opp)}</b> {names[opp] ?? '對方'}</span>
         </div>
       )}
       {m.kind === 'coop' && m.status !== 'pending' && (
-        <div className="scoreline"><small>合作得分</small><b>{m.score}</b><small>{ended ? '完' : `第 ${m.round + 1}／5 題`}</small></div>
+        <div className="scoreline"><small>合作得分</small><b>{m.score}</b><small>{ended ? '完結' : `第 ${m.round + 1}／5 題`}</small></div>
       )}
 
       {m.status === 'pending' && (
-        <section className="game-section">
-          <p>{m.createdBy === me ? '你' : names[m.createdBy]}邀請{m.createdBy === me ? names[opp] ?? '對方' : '你'}：{m.games.map((g) => GAMES[g].name).join('、')}</p>
-          {m.kind === 'versus' && <p>{m.bestOf} 局 {need(m.bestOf)} 勝 · 彩頭：<b>{stakeLabel(m.stake)}</b></p>}
+        <section className="game-section invite-confirm">
+          <div className="invite-header">
+            <GameArt game={m.games[0]} size={64} />
+            <div>
+              <b>{m.createdBy === me ? '你' : names[m.createdBy]}邀請對戰：{m.games.map((g) => GAMES[g].name).join('、')}</b>
+              {m.kind === 'versus' && (
+                <div className="invite-tags">
+                  <span className="hl-chip">{formatLabel(m)}</span>
+                  <span className={`diff-badge diff-${diff}`}>{DIFFICULTY_LABEL[diff]}難度</span>
+                  <span className="hl-chip">{m.mode === 'live' ? '即時' : '非同步'}</span>
+                </div>
+              )}
+            </div>
+          </div>
+          {m.kind === 'versus' && (
+            <>
+              <p className="rule-note">{difficultyRuleSummary(m.games.length > 1 ? 'mixed' : m.games[0], diff)}</p>
+              <p>彩頭：<b>{stakeLabel(m.stake)}</b></p>
+            </>
+          )}
           {editing ? (
             <>
               <StakeEditor stake={editing} onChange={setEditing} />
               <div className="sheet-actions">
-                <button className="btn ghost" onClick={() => setEditing(null)}>算</button>
-                <button className="btn primary" disabled={!validStake(editing)} onClick={() => { run((x) => editStake(x, me, editing)); setEditing(null) }}>改彩頭並同意</button>
+                <button className="btn ghost" onClick={() => setEditing(null)}>取消</button>
+                <button className="btn primary" disabled={!validStake(editing)} onClick={() => { run((x) => editStake(x, me, editing)); setEditing(null) }}>更新彩頭</button>
               </div>
             </>
           ) : (
             <div className="sheet-actions">
-              {m.accepted.includes(me) ? <p className="muted">等 {names[opp] ?? '對方'} 同意…</p> : (
-                <button className="btn primary" onClick={() => { sfx('good'); run((x) => accept(x, me, Date.now(), m.stake)) }}>同意，開始</button>
+              {m.accepted.includes(me) ? <p className="muted">等待 {names[opp] ?? '對方'} 確認…</p> : (
+                <button className="btn primary" onClick={() => { sfx('go'); run((x) => accept(x, me, Date.now(), m.stake)) }}>同意開局</button>
               )}
               {m.kind === 'versus' && <button className="btn ghost" onClick={() => setEditing(m.stake)}>改彩頭</button>}
               <button className="btn danger" onClick={() => run((x) => voteCancel(x, me, Date.now()))}>{m.createdBy === me ? '收回' : '拒絕'}</button>
             </div>
           )}
-          {m.kind === 'versus' && <p className="muted small">雙方同意後先開局，彩頭即鎖定。</p>}
+          {m.kind === 'versus' && <p className="muted small">雙方確認後即以相同難度開局，彩頭同時鎖定。</p>}
         </section>
       )}
 
@@ -312,100 +480,186 @@ function MatchView({ m, me, household, onClose, onRematch, creating, setCreating
 
       {m.status === 'active' && (
         <button className="link cancel-vote" disabled={m.cancelVotes.includes(me)} onClick={() => run((x) => voteCancel(x, me, Date.now()))}>
-          {m.cancelVotes.includes(me) ? '已提議取消，等對方同意' : m.cancelVotes.length ? '對方提議取消，同意？' : '提議取消呢場'}
+          {m.cancelVotes.includes(me) ? '已提議取消，等待對方確認' : m.cancelVotes.length ? '對方提議取消，是否同意？' : '提議取消本場'}
         </button>
       )}
 
       {ended && (
-        <section className="game-section result">
+        <section className="game-section result result-v2">
+          <div className="result-crown" aria-hidden="true">
+            {m.status === 'done' && (m.kind === 'coop' || m.winner === me) ? '🏆' : m.winner === 'draw' ? '🤝' : '🐾'}
+          </div>
           <p className="result-big">{statusLabel(m, me, names)}</p>
+          <MatchHighlights m={m} me={me} names={names} />
           {m.stakeResult && m.stake.kind === 'wheel' && <Wheel options={m.stake.options} result={m.stakeResult} />}
-          {m.stakeResult && <p>彩頭：<b>{m.stakeResult}</b> → 已加到 {names[other(m, m.winner!)] ?? '輸家'} 嘅待辦</p>}
-          {m.endReason === 'forfeit' && <p className="muted small">斷線判負：記戰績，唔派彩頭。</p>}
-          {(m.status === 'void' || m.winner === 'draw') && <p className="muted small">冇勝負，唔派彩頭。</p>}
-          <button className="btn primary" onClick={onRematch}>再戰</button>
+          {m.stakeResult && <p className="result-stake">彩頭：<b>{m.stakeResult}</b> → 已加入 {names[other(m, m.winner!)] ?? '輸家'} 待辦</p>}
+          {m.endReason === 'forfeit' && <p className="muted small">斷線判負：計入戰績，不派彩頭。</p>}
+          {(m.status === 'void' || m.winner === 'draw') && <p className="muted small">平手或作廢，不派彩頭。</p>}
+          <div className="sheet-actions">
+            <button className="btn ghost" onClick={onClose}>返回大廳</button>
+            <button className="btn primary" onClick={onRematch}>一鍵再戰</button>
+          </div>
         </section>
       )}
-      {creating && <NewMatchSheet choice={creating} hid={hid} me={me} partner={opp}
-        onClose={() => setCreating(null)} onCreated={(id) => { setCreating(null); setOpenMatch(id) }} />}
+
+      {creating && (
+        <NewMatchSheet
+          preset={creating}
+          hid={hid}
+          me={me}
+          partner={opp}
+          onClose={() => setCreating(null)}
+          onCreated={(id) => { setCreating(null); setOpenMatch(id) }}
+        />
+      )}
     </div>
   )
 }
 
 function RoundView({ m, r, me, names, hid, run }: {
-  m: LiveMatch; r: NonNullable<ReturnType<typeof current>>; me: string; names: Record<string, string>; hid: string
+  m: LiveMatch
+  r: NonNullable<ReturnType<typeof current>>
+  me: string
+  names: Record<string, string>
+  hid: string
   run: (change: (x: Match) => ReturnType<typeof accept>, onError?: () => void) => void
 }) {
   const opp = other(m, me)
+  const diff = matchDifficulty(m)
   const seed = m.seed + m.round
-  const [phase, setPhase] = useState<'ready' | 'playing' | 'sending' | number>('ready')
-  const done = (score: number) => {
-    // 等對局快照確認交分，避免同一局再次顯示「開始」。
+  const [phase, setPhase] = useState<'ready' | 'playing' | 'sending' | { score: number; meta?: Record<string, number> }>('ready')
+
+  const done = (score: number, meta?: Record<string, number>) => {
     setPhase('sending')
-    run(x => submitScore(x, me, score, Date.now()), () => setPhase(score))
+    run((x) => submitScore(x, me, score, Date.now(), meta), () => setPhase({ score, meta }))
   }
   const onLive = m.mode === 'live' ? (s: number) => fire(pushScore(hid, m.id, me, m.round, s)) : undefined
 
-  if (m.kind === 'coop') return <DrawGuess m={m} r={r} me={me} seed={seed} hid={hid} names={names}
-    onDraw={(word, strokes) => run((x) => submitDrawing(x, me, word, strokes, Date.now()))}
-    onGuess={(guess, ms) => run((x) => submitGuess(x, me, guess, ms, Date.now()))} />
+  if (m.kind === 'coop') {
+    return (
+      <DrawGuess
+        m={m}
+        r={r}
+        me={me}
+        seed={seed}
+        hid={hid}
+        names={names}
+        onDraw={(word, strokes) => run((x) => submitDrawing(x, me, word, strokes, Date.now()))}
+        onGuess={(guess, ms) => run((x) => submitGuess(x, me, guess, ms, Date.now()))}
+      />
+    )
+  }
 
   if (r.pickBy) {
     return r.pickBy === me ? (
       <section className="game-section">
-        <p>決勝局！你上局輸咗，揀邊個先：</p>
+        <p>決勝局由上局落敗方選擇先手：</p>
         <div className="sheet-actions">
-          <button className="btn primary" onClick={() => run((x) => pickFirstSafe(x, me, me))}>我先</button>
-          <button className="btn ghost" onClick={() => run((x) => pickFirstSafe(x, me, opp))}>{names[opp] ?? '對方'}先</button>
+          <button className="btn primary" onClick={() => run((x) => pickFirst(x, me, me, Date.now()))}>我先手</button>
+          <button className="btn ghost" onClick={() => run((x) => pickFirst(x, me, opp, Date.now()))}>{names[opp] ?? '對方'}先手</button>
         </div>
       </section>
-    ) : <p className="muted center">等 {names[opp] ?? '對方'} 揀決勝局先手…</p>
+    ) : <p className="muted center">等待 {names[opp] ?? '對方'} 選擇決勝局先手…</p>
   }
-  if (r.board) return <Board r={r} me={me} players={m.players} live={m.mode === 'live'} names={names}
-    onMove={(cell) => run((x) => move(x, me, cell, Date.now()))} />
+
+  // 批次一精修遊戲：五子棋 2.0
+  if (r.game === 'gomoku' && r.board) {
+    return (
+      <GomokuGame
+        m={m}
+        r={r}
+        me={me}
+        difficulty={diff}
+        names={names}
+        onMove={(cell) => run((x) => move(x, me, cell, Date.now()))}
+        onRequestUndo={() => run((x) => requestUndo(x, me, Date.now()))}
+        onRespondUndo={(allow) => run((x) => respondUndo(x, me, allow, Date.now()))}
+      />
+    )
+  }
+
+  // 批次一精修遊戲：四連棋 2.0
+  if (r.game === 'connect4' && r.board) {
+    return (
+      <Connect4Game
+        m={m}
+        r={r}
+        me={me}
+        difficulty={diff}
+        names={names}
+        onMove={(cell) => run((x) => move(x, me, cell, Date.now()))}
+      />
+    )
+  }
+
+  // 批次一精修遊戲：貓咪彈球 2.0（同台上下對打即時物理）
+  if (r.game === 'pinball') {
+    return (
+      <PinballGame
+        hid={hid}
+        m={m}
+        r={r}
+        me={me}
+        difficulty={diff}
+        names={names}
+        onFinish={(scores) => run((x) => submitHeadToHeadResult(x, me, scores, Date.now()))}
+      />
+    )
+  }
 
   const oppLive = m.live?.[opp]
   const oppScore = r.scores[opp] ?? (oppLive?.r === m.round ? oppLive.s : null)
   if (me in r.scores) {
     return (
       <section className="game-section center">
-        <p>你交咗：<b>{fmtScore(r.game, r.scores[me])}</b></p>
-        <p className="muted">等 {names[opp] ?? '對方'}{m.mode === 'live' && oppScore !== null ? `（而家 ${oppScore}）` : ''}…</p>
+        <p>已提交成績：<b>{fmtScore(r.game, r.scores[me])}</b></p>
+        <p className="muted">等待 {names[opp] ?? '對方'}{m.mode === 'live' && oppScore !== null ? `（即時 ${oppScore}）` : ''}…</p>
       </section>
     )
   }
-  if (phase === 'sending') return <p className="muted center" role="status">交分中…</p>
-  if (typeof phase === 'number') return (
-    <section className="game-section center">
-      <p role="alert">未能交分，成績為 {fmtScore(r.game, phase)}</p>
-      <button className="btn primary" onClick={() => done(phase)}>重新交分</button>
-    </section>
-  )
+  if (phase === 'sending') return <p className="muted center" role="status">提交成績中…</p>
+  if (typeof phase === 'object') {
+    return (
+      <section className="game-section center">
+        <p role="alert">未能提交成績（{fmtScore(r.game, phase.score)}）</p>
+        <button className="btn primary" onClick={() => done(phase.score, phase.meta)}>重新提交</button>
+      </section>
+    )
+  }
+
+  // 批次一精修遊戲：貓咪快手 2.0（自帶教學、外觀切換與即時進場倒數）
+  if (r.game === 'cattap') {
+    return (
+      <CatTapGame
+        seed={seed}
+        difficulty={diff}
+        meName={names[me] ?? '你'}
+        oppName={names[opp] ?? '對方'}
+        oppScore={oppScore}
+        onLive={onLive}
+        onDone={(score, meta) => done(score, meta)}
+      />
+    )
+  }
+
   if (phase === 'ready') {
     return (
       <section className="game-section center">
         <GameArt game={r.game} size={96} />
-        <p><b>{GAMES[r.game].name}</b>：{GAMES[r.game].blurb}</p>
-        <p className="muted small">兩人同一題，各自玩{GAMES[r.game].better === 'low' ? '，用時少者勝' : '，分高者勝'}。</p>
-        <button className="btn primary" onClick={() => {
-          sfx('tap')
-          if (r.game === 'pinball' || r.game === 'cattap') onLive?.(0)
-          setPhase('playing')
-        }}>開始</button>
+        <p><b>{GAMES[r.game].name}</b></p>
+        <button className="btn primary" onClick={() => { sfx('tap'); setPhase('playing') }}>開始</button>
       </section>
     )
   }
-  const props = { seed, onDone: done, onLive }
+  const props = { seed, onDone: (s: number) => done(s), onLive }
   return (
     <>
       {m.mode === 'live' && <p className="opp-live">{names[opp] ?? '對方'}：{oppScore ?? '–'}</p>}
-      {r.game === 'cattap' ? <CatTap {...props} /> : r.game === 'memory' ? <Memory {...props} />
-        : r.game === 'pinball' ? <Pinball {...props} /> : <NumRace {...props} />}
+      {r.game === 'memory' ? <Memory {...props} /> : <NumRace {...props} />}
     </>
   )
 }
 
-const pickFirstSafe = (x: Match, me: string, first: string) => pickFirst(x, me, first, Date.now())
 const fmtScore = (g: GameId, s: number) => (GAMES[g].better === 'low' ? `${(s / 1000).toFixed(1)} 秒` : `${s} 分`)
 
 function Stats({ matches, me, household, onOpen }: { matches: Match[]; me: string; household: Household; onOpen: (id: string) => void }) {
@@ -415,7 +669,10 @@ function Stats({ matches, me, household, onOpen }: { matches: Match[]; me: strin
   const now = new Date(useNow(60_000))
   const last = new Date(now.getFullYear(), now.getMonth() - 1, 1)
   const champ = (d: Date) => monthlyChampion(matches, d.getFullYear(), d.getMonth()).map((u) => names[u] ?? '?').join('、') || '未有'
-  const history = matches.filter((m) => m.status !== 'pending' && m.status !== 'active').sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
+  const history = matches
+    .filter((m) => m.status !== 'pending' && m.status !== 'active')
+    .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
+
   return (
     <section className="game-section">
       <h3>戰績</h3>
@@ -436,14 +693,14 @@ function Stats({ matches, me, household, onOpen }: { matches: Match[]; me: strin
       <p className="small">👑 本月冠軍：<b>{champ(now)}</b> · 上月：{champ(last)}</p>
       <p className="small">🎨 你畫我猜最高合作分：<b>{coopBest(matches)}</b></p>
       <table className="per-game">
-        <thead><tr><th>分項勝局</th>{players.map(p => <th key={p}>{names[p]}</th>)}<th>和局</th></tr></thead>
+        <thead><tr><th>分項勝局</th>{players.map((p) => <th key={p}>{names[p]}</th>)}<th>和局</th></tr></thead>
         <tbody>
           {VERSUS.map((g) => (
             <tr key={g}><td>{GAMES[g].name}</td>{players.map((p) => <td key={p}>{per[g]?.[p] ?? 0}</td>)}<td>{per[g]?.draw ?? 0}</td></tr>
           ))}
         </tbody>
       </table>
-      {history.length > 0 && <h3>歷史</h3>}
+      {history.length > 0 && <h3>對局紀錄</h3>}
       {history.map((m) => <MatchRow key={m.id} m={m} me={me} household={household} onOpen={() => onOpen(m.id)} />)}
     </section>
   )
@@ -461,15 +718,18 @@ function WordBank({ hid, me }: { hid: string; me: string }) {
   }
   return (
     <section className="game-section">
-      <button className="section-head link" onClick={() => setOpen(!open)}><h3>你畫我猜詞庫</h3><span>{open ? '收起' : `自訂 ${words.length} 個 ›`}</span></button>
+      <button className="section-head link" onClick={() => setOpen(!open)}>
+        <h3>你畫我猜詞庫</h3>
+        <span>{open ? '收起' : `自訂 ${words.length} 個 ›`}</span>
+      </button>
       {open && (
         <>
           <div className="row">
             <input className="field" placeholder="新詞（最多 6 字）" maxLength={6} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
-            <button className="btn primary" onClick={add}>加</button>
+            <button className="btn primary" onClick={add}>新增</button>
           </div>
           <div className="chips">{words.map((w) => <button key={w.id} className="chip" onClick={() => fire(deleteWord(hid, w.id))} aria-label={`刪除 ${w.word}`}>{w.word} ✕</button>)}</div>
-          <p className="muted small">另有內置 {BUILTIN_WORDS.length} 個詞。</p>
+          <p className="muted small">另有內置 {BUILTIN_WORDS.length} 個詞彙。</p>
         </>
       )}
     </section>

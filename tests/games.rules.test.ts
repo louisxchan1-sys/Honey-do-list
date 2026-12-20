@@ -5,8 +5,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { addDoc, collection, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, type Firestore } from 'firebase/firestore'
-import { accept, current, disconnected, editStake, end, expired, move, submitScore, voteCancel, ASYNC_LIMIT_MS, type Match } from '../src/lib/games.ts'
-import { createMatch, matchRef, updateMatch } from '../src/lib/gameTx.ts'
+import { accept, current, disconnected, editStake, end, expired, move, submitHeadToHeadResult, submitScore, voteCancel, ASYNC_LIMIT_MS, type Match } from '../src/lib/games.ts'
+import { arenaRef, createMatch, matchRef, updateMatch, writePinballInput, writePinballState } from '../src/lib/gameTx.ts'
+import { createPinballState, serializePinball } from '../src/lib/pinball.ts'
 
 const HID = 'h1'
 const OTHER = 'h2'
@@ -193,4 +194,52 @@ test('only members as listed players; fixed fields cannot change', async () => {
   await updateMatch(db('a'), HID, id, 'a', m => accept(m, 'a', Date.now()))
   await assertFails(updateDoc(matchRef(db('a'), HID, id), { status: 'pending' }))
   await assertFails(updateDoc(matchRef(db('a'), HID, id), { stake: { kind: 'none' } }))
+})
+
+test('arcade 2.0: single-game (bestOf=1), locked difficulty, legacy v1 doc & pinball arena isolation', async () => {
+  // 1. 單局快玩＋難度鎖定＋結算只派一次彩頭待辦
+  const pid = await createMatch(db('a'), HID, 'a', 'b', {
+    choice: 'pinball', mode: 'live', bestOf: 1, difficulty: 'expert', stake: { kind: 'text', text: '按摩肩頸' },
+  })
+  // 開局前後皆不可竄改難度
+  await assertFails(updateDoc(matchRef(db('b'), HID, pid), { difficulty: 'easy' }))
+  await updateMatch(db('b'), HID, pid, 'b', (m) => accept(m, 'b', Date.now()))
+  await assertFails(updateDoc(matchRef(db('a'), HID, pid), { difficulty: 'easy' }))
+
+  // 2. 彈球 arena 權限：Host(a) 寫 state，各自只寫自己的 input_<uid>，外家(c) 不可讀寫
+  const snap = serializePinball(createPinballState(7, 'expert'), 0, Date.now(), null)
+  await assertSucceeds(writePinballState(db('a'), HID, pid, snap))
+  await assertFails(writePinballState(db('b'), HID, pid, snap)) // Guest 不可寫 state
+  await assertSucceeds(writePinballInput(db('a'), HID, pid, 'a', { r: 0, left: true, right: false, ts: Date.now() }))
+  await assertSucceeds(writePinballInput(db('b'), HID, pid, 'b', { r: 0, left: false, right: true, ts: Date.now() }))
+  await assertFails(writePinballInput(db('b'), HID, pid, 'a', { r: 0, left: true, right: true, ts: Date.now() }))
+  await assertFails(getDoc(arenaRef(db('c'), HID, pid, 'state')))
+  await assertFails(writePinballInput(db('c'), HID, pid, 'c', { r: 0, left: true, right: false, ts: Date.now() }))
+
+  // 3. 雙方同時提交彈球最終比分 → 僅結算一次、只建一張彩頭待辦
+  await Promise.all([
+    updateMatch(db('a'), HID, pid, 'a', (m) => submitHeadToHeadResult(m, 'a', { a: 5, b: 3 }, Date.now())),
+    updateMatch(db('b'), HID, pid, 'b', (m) => submitHeadToHeadResult(m, 'b', { a: 5, b: 3 }, Date.now())),
+  ])
+  const doneMatch = await read(HID, pid)
+  assert.equal(doneMatch.status, 'done')
+  assert.equal(doneMatch.winner, 'a')
+  assert.equal(doneMatch.difficulty, 'expert')
+  assert.equal(await gameTasks(), 1)
+  assert.equal(await resultCards(pid), 1)
+  // 完場後禁止再寫 arena
+  await assertFails(writePinballState(db('a'), HID, pid, snap))
+
+  // 4. 舊版 v1 紀錄（無 difficulty 欄位）仍可正常讀取與更新結算
+  const v1Id = 'legacy_v1_match'
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'households', HID, 'matches', v1Id), {
+      kind: 'versus', games: ['numrace'], mode: 'async', bestOf: 3, players: ['a', 'b'], createdBy: 'a',
+      stake: { kind: 'none' }, accepted: ['a', 'b'], status: 'active', seed: 10, round: 0,
+      rounds: { r0: { game: 'numrace', first: null, pickBy: null, turn: null, board: '', last: -1, moveAt: 0, scores: {}, winner: null } },
+      turnAt: Date.now(), cancelVotes: [], winner: null, endReason: null, endedAt: null, stakeResult: null, score: 0,
+      hb: {}, live: {}, createdAt: serverTimestamp(),
+    })
+  })
+  await assertSucceeds(updateMatch(db('a'), HID, v1Id, 'a', (m) => submitScore(m, 'a', 12000, Date.now())))
 })

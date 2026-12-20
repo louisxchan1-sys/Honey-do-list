@@ -178,18 +178,19 @@ service cloud.firestore {
       }
 
       // 小遊戲對局。只有兩個成員可以開同改；完場（done／void／cancelled）後鎖死，戰績同彩頭待辦唔會再變。
-      // 開局後彩頭、遊戲、賽制都唔改得。逐步合法性由 app（transaction）負責，規則守身份、鎖定同欄位。
+      // 開局後彩頭、遊戲、賽制與難度均不可改。逐步合法性由 app（transaction）負責，規則守身份、鎖定同欄位。
       match /matches/{mid} {
         function fixedKeys() {
-          return ['kind', 'games', 'mode', 'bestOf', 'players', 'createdBy', 'seed', 'createdAt'];
+          return ['kind', 'games', 'mode', 'bestOf', 'difficulty', 'players', 'createdBy', 'seed', 'createdAt'];
         }
         function validMatch(m) {
-          return m.keys().hasOnly(['kind', 'games', 'mode', 'bestOf', 'players', 'createdBy', 'stake', 'accepted', 'status',
+          return m.keys().hasOnly(['kind', 'games', 'mode', 'bestOf', 'difficulty', 'players', 'createdBy', 'stake', 'accepted', 'status',
               'seed', 'round', 'rounds', 'turnAt', 'cancelVotes', 'winner', 'endReason', 'endedAt', 'stakeResult', 'score',
               'hb', 'live', 'createdAt'])
             && m.kind in ['versus', 'coop']
             && m.mode in ['live', 'async']
-            && m.bestOf in [3, 5]
+            && m.bestOf in [1, 3, 5]
+            && (!('difficulty' in m) || m.difficulty in ['easy', 'standard', 'expert'])
             && m.games is list && m.games.size() in [1, 3] && m.games.toSet().size() == m.games.size()
             && (m.kind == 'coop'
               ? (m.games == ['draw'] && m.stake.kind == 'none' && m.winner == null && m.stakeResult == null)
@@ -223,6 +224,15 @@ service cloud.firestore {
             : (request.resource.data.status != 'pending'
               && request.resource.data.stake == resource.data.stake
               && request.resource.data.accepted == resource.data.accepted));
+
+        // 彈球 2.0 即時對戰場地同步（Host 寫 state，各玩家獨立寫 input_<uid>）。
+        match /arena/{aid} {
+          allow read: if signedIn() && isMember(hid);
+          allow write: if signedIn() && isMember(hid)
+            && get(/databases/$(database)/documents/households/$(hid)/matches/$(mid)).data.status == 'active'
+            && ((aid == 'state' && get(/databases/$(database)/documents/households/$(hid)/matches/$(mid)).data.players[0] == uid())
+              || aid == 'input_' + uid());
+        }
       }
 
       // 你畫我猜自訂詞庫。
