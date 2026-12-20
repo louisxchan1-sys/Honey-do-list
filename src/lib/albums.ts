@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { db } from './firebase'
 
-/** 'pet' = 奶油撻嘅相簿（只有一本，文件 id 固定為 'pet'）；'us' = 兩人嘅相簿。 */
+/** 'pet' = 寵物相簿（只有一本，文件 id 固定為 'pet'）；'us' = 兩人嘅相簿。 */
 export type AlbumCategory = 'pet' | 'us'
 
 export interface Album {
@@ -22,7 +22,7 @@ export interface Album {
 export type AlbumInput = Pick<Album, 'name' | 'emoji' | 'color' | 'url' | 'cover'>
 
 export const PET_ALBUM_ID = 'pet'
-export const PET_NAME = '奶油撻'
+export const PET_NAME = '寵物'
 
 export const ALBUM_COLORS = ['#e2725b', '#e8a33d', '#5f9471', '#4f86b8', '#8a6bb8', '#c2607e']
 
