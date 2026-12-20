@@ -1,92 +1,343 @@
-// 你畫我猜（合作）：畫嘅人錄低筆跡，猜嘅人重播再用打亂字格砌答案。
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { BUILTIN_WORDS, COOP_ROUNDS, rk, rng, shuffle, wordTiles, type Match, type Round } from '../lib/games'
-import { useGameWords } from '../lib/gamesDb'
+// 你畫我猜 2.0：溫馨繪本畫室（3 套主題）、5 種畫具（鉛筆／圓頭麥克筆／噴霧／橡皮擦／油漆桶）、12 色盤、4 檔粗細、Undo/Redo、即時串流、高速筆觸回放與雙人畫廊收藏。
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  CANVAS_SIZE, DRAW_DIFFICULTY_CONFIG, DRAW_PALETTE, DRAW_PALETTE_NAMES, DRAW_WIDTHS,
+  buildDrawHint, buildGuessTiles, canRedoDraw, canUndoDraw, createDrawHistory, encodeStrokePoints,
+  galleryDocId, parseDrawPayload, pickDrawChoices, pushDrawOp, redoDrawOp, serializeDrawOps,
+  toolToCode, undoDrawOp,
+  type DrawHistory, type DrawOp, type DrawTool, type GalleryItem,
+} from '../lib/draw'
+import { createArtworkThumbnail, paperBgFor, renderDrawOps } from '../lib/drawCanvas'
+import { matchDifficulty, other, rk, type Difficulty, type Match, type Round } from '../lib/games'
+import { addToGallery, pushDrawLiveCanvas, useDrawLiveCanvas, useGameWords, useNow } from '../lib/gamesDb'
 import { sfx } from '../lib/sfx'
+import { useGameShell } from '../lib/useGameShell'
+import { GameToolbar, TutorialModal } from './ArcadeShell'
+import { CoupleGalleryModal, DrawReplayCanvas } from './CoupleGallery'
 
-/** 筆跡：每筆一串 [x, y, ms]，座標 0–1000，ms 由開始畫計。 */
-type Stroke = [number, number, number][]
-const SIZE = 320
+const TOOLS: { id: DrawTool; icon: string; label: string }[] = [
+  { id: 'pencil', icon: '✏️', label: '鉛筆' },
+  { id: 'marker', icon: '🖍️', label: '麥克筆' },
+  { id: 'spray', icon: '💨', label: '噴霧' },
+  { id: 'fill', icon: '🪣', label: '油漆桶' },
+  { id: 'eraser', icon: '🧽', label: '橡皮' },
+]
 
-function paint(g: CanvasRenderingContext2D, strokes: Stroke[], until = Infinity) {
-  g.clearRect(0, 0, SIZE, SIZE)
-  g.lineWidth = 4; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#2b2a28'
-  for (const s of strokes) {
-    const pts = s.filter((p) => p[2] <= until)
-    if (!pts.length) continue
-    g.beginPath()
-    pts.forEach(([x, y], i) => (i ? g.lineTo((x * SIZE) / 1000, (y * SIZE) / 1000) : g.moveTo((x * SIZE) / 1000, (y * SIZE) / 1000)))
-    if (pts.length === 1) g.lineTo((pts[0][0] * SIZE) / 1000 + 0.1, (pts[0][1] * SIZE) / 1000)
-    g.stroke()
-  }
-}
-
-export function Drawer({ seed, custom, onSubmit }: { seed: number; custom: string[]; onSubmit: (word: string, strokes: string) => void }) {
-  const choices = useMemo(() => shuffle([...new Set([...custom, ...BUILTIN_WORDS])], rng(seed)).slice(0, 3), [seed, custom])
+function DrawerStudio({
+  hid,
+  mid,
+  roundIdx,
+  me,
+  seed,
+  difficulty,
+  liveMode,
+  theme,
+  custom,
+  onSubmit,
+}: {
+  hid: string
+  mid: string
+  roundIdx: number
+  me: string
+  seed: number
+  difficulty: Difficulty
+  liveMode: boolean
+  theme: string
+  custom: string[]
+  onSubmit: (word: string, opsJson: string) => void
+}) {
+  const cfg = DRAW_DIFFICULTY_CONFIG[difficulty]
+  const paperBg = paperBgFor(theme)
+  const choices = useMemo(() => pickDrawChoices(seed, difficulty, custom, 3), [seed, difficulty, custom])
   const [word, setWord] = useState<string | null>(null)
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const strokes = useRef<Stroke[]>([])
-  const t0 = useRef(0)
-  const [count, setCount] = useState(0)
-  const pt = (e: React.PointerEvent): [number, number, number] => {
-    const r = e.currentTarget.getBoundingClientRect()
-    return [Math.round(((e.clientX - r.left) / r.width) * 1000), Math.round(((e.clientY - r.top) / r.height) * 1000), Math.round(performance.now() - t0.current)]
+  const [tool, setTool] = useState<DrawTool>('pencil')
+  const [colorIdx, setColorIdx] = useState(0)
+  const [widthIdx, setWidthIdx] = useState(1)
+  const [history, setHistory] = useState<DrawHistory>(() => createDrawHistory())
+  const [startedAt, setStartedAt] = useState<number | null>(null)
+
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const activePts = useRef<[number, number, number][]>([])
+  const drawingRef = useRef(false)
+  const t0Ref = useRef(0)
+  const lastSyncRef = useRef(0)
+  const submittedRef = useRef(false)
+  const now = useNow(500)
+
+  const renderAll = useCallback((ops: readonly DrawOp[], previewOp?: DrawOp) => {
+    const ctx = canvasRef.current?.getContext('2d')
+    if (!ctx) return
+    renderDrawOps(ctx, previewOp ? [...ops, previewOp] : ops, Infinity, paperBg)
+  }, [paperBg])
+
+  useEffect(() => {
+    if (!word) return
+    renderAll(history.present)
+  }, [word, history.present, renderAll])
+
+  // 即時模式節流同步畫布到猜題者
+  const syncLive = useCallback((ops: readonly DrawOp[], force = false) => {
+    if (!liveMode) return
+    const ts = Date.now()
+    if (!force && ts - lastSyncRef.current < 420) return
+    lastSyncRef.current = ts
+    const opsJson = serializeDrawOps(ops)
+    pushDrawLiveCanvas(hid, mid, { r: roundIdx, opsJson, by: me, ts }).catch(() => {})
+  }, [liveMode, hid, mid, roundIdx, me])
+
+  const commitSubmit = useCallback((w: string, ops: readonly DrawOp[]) => {
+    if (submittedRef.current) return
+    submittedRef.current = true
+    const finalOps: DrawOp[] = ops.length ? [...ops] : [{ t: 'x', ms: 0 }]
+    const opsJson = serializeDrawOps(finalOps)
+    sfx('good')
+    onSubmit(w, opsJson)
+  }, [onSubmit])
+
+  // 作畫倒數（即時模式到時自動送出目前畫作）
+  const leftSec = startedAt ? Math.max(0, cfg.timeSec - Math.floor((now - startedAt) / 1000)) : cfg.timeSec
+  useEffect(() => {
+    if (liveMode && word && startedAt && leftSec <= 0 && !submittedRef.current) {
+      commitSubmit(word, history.present)
+    }
+  }, [liveMode, word, startedAt, leftSec, history.present, commitSubmit])
+
+  const toCanvasPt = (e: React.PointerEvent<HTMLCanvasElement>): [number, number, number] => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const x = Math.max(0, Math.min(CANVAS_SIZE - 1, Math.round(((e.clientX - rect.left) / rect.width) * CANVAS_SIZE)))
+    const y = Math.max(0, Math.min(CANVAS_SIZE - 1, Math.round(((e.clientY - rect.top) / rect.height) * CANVAS_SIZE)))
+    if (t0Ref.current === 0) t0Ref.current = performance.now()
+    return [x, y, Math.max(0, Math.round(performance.now() - t0Ref.current))]
   }
-  const redraw = () => paint(canvas.current!.getContext('2d')!, strokes.current)
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const p = toCanvasPt(e)
+    if (tool === 'fill') {
+      const fillOp: DrawOp = { t: 'f', c: colorIdx, x: p[0], y: p[1], ms: p[2] }
+      const next = pushDrawOp(history, fillOp)
+      setHistory(next)
+      sfx('paintFill')
+      syncLive(next.present, true)
+      return
+    }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    drawingRef.current = true
+    activePts.current = [p]
+    sfx('brush')
+    const preview: DrawOp = { t: toolToCode(tool), c: colorIdx, w: widthIdx, d: encodeStrokePoints(activePts.current) }
+    renderAll(history.present, preview)
+  }
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawingRef.current || tool === 'fill') return
+    const p = toCanvasPt(e)
+    const prev = activePts.current[activePts.current.length - 1]
+    const minDist = tool === 'spray' ? 7 : 4
+    if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) >= minDist) {
+      activePts.current.push(p)
+      const preview: DrawOp = { t: toolToCode(tool), c: colorIdx, w: widthIdx, d: encodeStrokePoints(activePts.current) }
+      renderAll(history.present, preview)
+      syncLive([...history.present, preview], false)
+    }
+  }
+
+  const finishStroke = () => {
+    if (!drawingRef.current || tool === 'fill') return
+    drawingRef.current = false
+    if (!activePts.current.length) return
+    const op: DrawOp = { t: toolToCode(tool), c: colorIdx, w: widthIdx, d: encodeStrokePoints(activePts.current) }
+    activePts.current = []
+    const next = pushDrawOp(history, op)
+    setHistory(next)
+    syncLive(next.present, true)
+  }
+
+  const handleUndo = () => {
+    if (!canUndoDraw(history)) return
+    sfx('tap')
+    const next = undoDrawOp(history)
+    setHistory(next)
+    syncLive(next.present, true)
+  }
+
+  const handleRedo = () => {
+    if (!canRedoDraw(history)) return
+    sfx('tap')
+    const next = redoDrawOp(history)
+    setHistory(next)
+    syncLive(next.present, true)
+  }
+
+  const handleClear = () => {
+    if (!history.present.length) return
+    sfx('tap')
+    const ms = t0Ref.current ? Math.max(0, Math.round(performance.now() - t0Ref.current)) : 0
+    const next = pushDrawOp(history, { t: 'x', ms })
+    setHistory(next)
+    syncLive(next.present, true)
+  }
+
   if (!word) {
     return (
-      <div className="draw-pick">
-        <p className="muted">揀一個詞嚟畫（對方睇唔到）</p>
-        {choices.map((w) => <button key={w} className="btn ghost tap" onClick={() => { sfx('tap'); setWord(w) }}>{w}</button>)}
+      <div className="draw-pick-v2">
+        <p className="draw-pick-title">選一個詞開始作畫</p>
+        <div className="draw-choice-list">
+          {choices.map((entry) => (
+            <button
+              key={entry.word}
+              type="button"
+              className="draw-choice-btn tap"
+              onClick={() => { sfx('tap'); setWord(entry.word); setStartedAt(Date.now()) }}
+            >
+              <b>{entry.word}</b>
+              <span className="hl-chip">{entry.category}</span>
+            </button>
+          ))}
+        </div>
       </div>
     )
   }
+
   return (
-    <div className="arcade">
-      <p className="arcade-head">畫：<b>{word}</b></p>
-      <canvas ref={canvas} className="draw-pad" width={SIZE} height={SIZE} aria-label="畫板"
-        onPointerDown={(e) => {
-          if (!strokes.current.length) t0.current = performance.now()
-          e.currentTarget.setPointerCapture(e.pointerId)
-          strokes.current.push([pt(e)]); redraw()
-        }}
-        onPointerMove={(e) => {
-          const s = strokes.current.at(-1)
-          const p = pt(e)
-          // 每 8 單位先記一點，免得筆跡太大
-          if (e.buttons && s && Math.hypot(p[0] - s.at(-1)![0], p[1] - s.at(-1)![1]) >= 8) { s.push(p); redraw() }
-        }}
-        onPointerUp={() => setCount(strokes.current.length)} />
-      <div className="sheet-actions">
-        <button className="btn ghost" disabled={!count} onClick={() => { strokes.current.pop(); setCount(strokes.current.length); redraw() }}>還原一筆</button>
-        <button className="btn primary" disabled={!count} onClick={() => { sfx('good'); onSubmit(word, JSON.stringify(strokes.current)) }}>畫好，交俾對方</button>
+    <div className="draw-studio">
+      <div className="draw-word-bar">
+        <span className="draw-word-pill">題目：<b>{word}</b></span>
+        <span className={`hud-timer ${leftSec <= 12 ? 'urgent' : ''}`}>{leftSec}s</span>
+      </div>
+
+      {/* 繪本木框畫布 */}
+      <div className="draw-frame">
+        <canvas
+          ref={canvasRef}
+          className="draw-canvas"
+          width={CANVAS_SIZE}
+          height={CANVAS_SIZE}
+          aria-label="繪本畫布"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishStroke}
+          onPointerCancel={finishStroke}
+        />
+      </div>
+
+      {/* 畫具列（5 畫具 + Undo / Redo / Clear） */}
+      <div className="draw-tool-row">
+        <div className="draw-tools" role="radiogroup" aria-label="畫具">
+          {TOOLS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="radio"
+              aria-checked={tool === item.id}
+              className={`draw-tool-btn tap ${tool === item.id ? 'on' : ''}`}
+              onClick={() => { sfx('tap'); setTool(item.id) }}
+            >
+              <span aria-hidden="true">{item.icon}</span>
+              <small>{item.label}</small>
+            </button>
+          ))}
+        </div>
+        <div className="draw-history-btns">
+          <button type="button" className="tool-circle tap" disabled={!canUndoDraw(history)} onClick={handleUndo} aria-label="復原">↶</button>
+          <button type="button" className="tool-circle tap" disabled={!canRedoDraw(history)} onClick={handleRedo} aria-label="重做">↷</button>
+          <button type="button" className="tool-circle tap" disabled={!history.present.length} onClick={handleClear} aria-label="清空畫布">🗑</button>
+        </div>
+      </div>
+
+      {/* 12 色盤 + 4 檔粗細 */}
+      <div className="draw-palette-panel">
+        <div className="draw-colors" role="radiogroup" aria-label="12 色色盤">
+          {DRAW_PALETTE.map((hex, i) => (
+            <button
+              key={hex}
+              type="button"
+              role="radio"
+              aria-checked={colorIdx === i}
+              aria-label={DRAW_PALETTE_NAMES[i]}
+              className={`color-swatch tap ${colorIdx === i ? 'on' : ''} ${hex === '#ffffff' ? 'light' : ''}`}
+              style={{ background: hex }}
+              onClick={() => { sfx('tap'); setColorIdx(i); if (tool === 'eraser') setTool('pencil') }}
+            />
+          ))}
+        </div>
+        <div className="draw-widths" role="radiogroup" aria-label="筆觸粗細">
+          {DRAW_WIDTHS.map((w, i) => (
+            <button
+              key={w}
+              type="button"
+              role="radio"
+              aria-checked={widthIdx === i}
+              aria-label={`粗細 ${i + 1}`}
+              className={`width-btn tap ${widthIdx === i ? 'on' : ''}`}
+              onClick={() => { sfx('tap'); setWidthIdx(i) }}
+            >
+              <i style={{ width: `${Math.min(20, w + 4)}px`, height: `${Math.min(20, w + 4)}px` }} />
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className="btn primary draw-submit-btn"
+        disabled={!history.present.length}
+        onClick={() => commitSubmit(word, history.present)}
+      >
+        畫好，交給對方
+      </button>
+    </div>
+  )
+}
+
+function LiveCanvasPreview({ opsJson, theme, drawerName }: { opsJson: string; theme: string; drawerName: string }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const ops = useMemo(() => parseDrawPayload(opsJson), [opsJson])
+  const paperBg = paperBgFor(theme)
+
+  useEffect(() => {
+    const ctx = canvasRef.current?.getContext('2d')
+    if (!ctx) return
+    renderDrawOps(ctx, ops, Infinity, paperBg)
+  }, [ops, paperBg])
+
+  return (
+    <div className="draw-studio">
+      <div className="draw-live-status">
+        <span className="live-dot" />
+        <b>{drawerName} 正在即時作畫中…</b>
+      </div>
+      <div className="draw-frame">
+        <canvas ref={canvasRef} className="draw-canvas" width={CANVAS_SIZE} height={CANVAS_SIZE} aria-label="對方即時畫布" />
       </div>
     </div>
   )
 }
 
-export function Guesser({ r, seed, onSubmit }: { r: Round; seed: number; onSubmit: (guess: string, ms: number) => void }) {
-  const strokes = useMemo(() => JSON.parse(r.strokes ?? '[]') as Stroke[], [r.strokes])
-  const tiles = useMemo(() => wordTiles(r.word ?? '', seed), [r.word, seed])
-  const canvas = useRef<HTMLCanvasElement>(null)
+function GuesserStudio({
+  r,
+  seed,
+  difficulty,
+  theme,
+  onSubmit,
+}: {
+  r: Round
+  seed: number
+  difficulty: Difficulty
+  theme: string
+  onSubmit: (guess: string, ms: number) => void
+}) {
+  const cfg = DRAW_DIFFICULTY_CONFIG[difficulty]
+  const tiles = useMemo(() => buildGuessTiles(r.word ?? '', seed), [r.word, seed])
   const [picked, setPicked] = useState<number[]>([])
-  const [start] = useState(Date.now)
-  const [replay, setReplay] = useState(0)
+  const [hintsUsed, setHintsUsed] = useState(0)
+  const [startAt] = useState(Date.now)
+  const now = useNow(500)
+
   const len = [...(r.word ?? '')].length
-  useEffect(() => {
-    const g = canvas.current!.getContext('2d')!
-    const t = performance.now()
-    let raf = 0
-    const end = strokes.at(-1)?.at(-1)?.[2] ?? 0
-    const tick = () => {
-      const elapsed = (performance.now() - t) * Math.max(1, end / 15000)
-      paint(g, strokes, elapsed)
-      if (elapsed < end) raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [strokes, replay])
-  const tap = (i: number) => {
+  const hintText = buildDrawHint(r.word ?? '', difficulty, hintsUsed)
+  const leftSec = Math.max(0, cfg.timeSec - Math.floor((now - startAt) / 1000))
+
+  const tapTile = (i: number) => {
     if (picked.includes(i) || picked.length >= len) return
     sfx('tap')
     const next = [...picked, i]
@@ -94,41 +345,208 @@ export function Guesser({ r, seed, onSubmit }: { r: Round; seed: number; onSubmi
     if (next.length === len) {
       const guess = next.map((n) => tiles[n]).join('')
       sfx(guess === r.word ? 'good' : 'bad')
-      onSubmit(guess, Date.now() - start)
+      onSubmit(guess, Date.now() - startAt)
     }
   }
+
   return (
-    <div className="arcade">
-      <canvas ref={canvas} className="draw-pad" width={SIZE} height={SIZE} aria-label="對方畫嘅嘢（重播中）" />
-      <button className="link" onClick={() => setReplay(replay + 1)}>重播筆跡</button>
+    <div className="draw-studio draw-guess-studio">
+      <div className="draw-word-bar">
+        <span className="draw-word-pill">請猜 <b>{len} 字</b></span>
+        {cfg.maxHints > 0 && (
+          <button
+            type="button"
+            className="btn-sm ghost tap"
+            disabled={hintsUsed >= cfg.maxHints}
+            onClick={() => { sfx('tap'); setHintsUsed((h) => Math.min(cfg.maxHints, h + 1)) }}
+          >
+            💡 提示（{cfg.maxHints - hintsUsed}）
+          </button>
+        )}
+        <span className={`hud-timer ${leftSec <= 12 ? 'urgent' : ''}`}>{leftSec}s</span>
+      </div>
+
+      {hintText && <div className="draw-hint-banner">{hintText}</div>}
+
+      <DrawReplayCanvas opsJson={r.strokes ?? '[]'} paperBg={paperBgFor(theme)} defaultSpeed={2} autoPlay label="對方畫作筆觸回放" />
+
       <div className="guess-slots" aria-live="polite">
-        {Array.from({ length: len }, (_, i) => <span key={i}>{picked[i] !== undefined ? tiles[picked[i]] : ''}</span>)}
+        {Array.from({ length: len }, (_, i) => (
+          <button
+            key={i}
+            type="button"
+            className={`guess-slot-btn ${picked[i] !== undefined ? 'filled' : ''}`}
+            disabled={picked[i] === undefined}
+            onClick={() => setPicked((p) => p.filter((_, idx) => idx !== i))}
+          >
+            {picked[i] !== undefined ? tiles[picked[i]] : ''}
+          </button>
+        ))}
       </div>
+
       <div className="guess-tiles">
-        {tiles.map((c, i) => <button key={i} className="chip tap" disabled={picked.includes(i)} onClick={() => tap(i)}>{c}</button>)}
+        {tiles.map((c, i) => (
+          <button key={i} type="button" className="chip tap" disabled={picked.includes(i)} onClick={() => tapTile(i)}>
+            {c}
+          </button>
+        ))}
       </div>
-      {picked.length > 0 && <button className="link" onClick={() => setPicked([])}>清除重砌</button>}
+
+      {picked.length > 0 && (
+        <button type="button" className="link tap" onClick={() => setPicked([])}>清除重砌</button>
+      )}
     </div>
   )
 }
 
-/** 一題：輪流做畫嘅人。上一題答案同得分顯示喺頂。 */
-export function DrawGuess({ m, r, me, seed, hid, names, onDraw, onGuess }: {
-  m: Match; r: Round; me: string; seed: number; hid: string; names: Record<string, string>
-  onDraw: (word: string, strokes: string) => void; onGuess: (guess: string, ms: number) => void
+/** 你畫我猜 2.0 主元件：包含畫室工具列、上一題高速回放與一鍵收藏至雙人畫廊。 */
+export function DrawGuess({
+  m,
+  r,
+  me,
+  seed,
+  hid,
+  names,
+  gallery,
+  onDraw,
+  onGuess,
+}: {
+  m: Match
+  r: Round
+  me: string
+  seed: number
+  hid: string
+  names: Record<string, string>
+  gallery: GalleryItem[]
+  onDraw: (word: string, strokes: string) => void
+  onGuess: (guess: string, ms: number) => void
 }) {
+  const shell = useGameShell('draw')
+  const difficulty = matchDifficulty(m)
   const words = useGameWords(hid)
   const custom = useMemo(() => words.map((w) => w.word), [words])
-  const prev = m.rounds[rk(m.round - 1)]
   const drawer = r.drawer!
   const who = names[drawer] ?? '對方'
+  const prevIdx = m.round - 1
+  const prev = prevIdx >= 0 ? m.rounds[rk(prevIdx)] : undefined
+
+  const [galleryOpen, setGalleryOpen] = useState(false)
+  const [replayPrev, setReplayPrev] = useState(false)
+  const [savingPrev, setSavingPrev] = useState(false)
+
+  const liveCanvas = useDrawLiveCanvas(hid, m.id, m.mode === 'live' && drawer !== me && !r.strokes)
+  const showLiveStream = Boolean(liveCanvas && liveCanvas.r === m.round && liveCanvas.opsJson)
+
+  const prevDocId = prev ? galleryDocId(m.id, prevIdx) : ''
+  const prevSaved = Boolean(prev && gallery.some((g) => g.id === prevDocId))
+
+  const savePrevToGallery = async () => {
+    if (!prev || !prev.word || !prev.strokes || savingPrev || prevSaved) return
+    setSavingPrev(true)
+    try {
+      const ops = parseDrawPayload(prev.strokes)
+      const thumb = createArtworkThumbnail(ops, paperBgFor(shell.theme))
+      await addToGallery(hid, me, {
+        word: prev.word,
+        difficulty,
+        drawer: prev.drawer ?? me,
+        guesser: other(m, prev.drawer ?? me),
+        guessedCorrect: Boolean(prev.points && prev.points > 0),
+        opsJson: prev.strokes,
+        thumb,
+        matchId: m.id,
+        roundIdx: prevIdx,
+      })
+      sfx('good')
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setSavingPrev(false)
+    }
+  }
+
   return (
-    <>
-      {prev && <p className="muted small center">上一題「{prev.word}」{prev.points ? `答啱 +${prev.points}` : `答錯（猜咗「${prev.guess}」）`}</p>}
-      <p className="center small">第 {m.round + 1}／{COOP_ROUNDS} 題 · {drawer === me ? '你畫' : `${who} 畫，你猜`}</p>
-      {drawer === me
-        ? r.strokes ? <p className="muted center">畫好咗，等對方猜…</p> : <Drawer key={m.round} seed={seed} custom={custom} onSubmit={onDraw} />
-        : r.strokes ? <Guesser key={m.round} r={r} seed={seed} onSubmit={onGuess} /> : <p className="muted center">等 {who} 畫…</p>}
-    </>
+    <div className={`draw-stage theme-${shell.theme}`}>
+      <GameToolbar
+        game="draw"
+        theme={shell.theme}
+        onTheme={shell.setTheme}
+        onHelp={shell.openTutorial}
+        muted={shell.muted}
+        onToggleMute={shell.toggleMute}
+        difficulty={difficulty}
+      />
+
+      {shell.showTutorial && <TutorialModal game="draw" difficulty={difficulty} onClose={shell.closeTutorial} />}
+      {galleryOpen && <CoupleGalleryModal hid={hid} items={gallery} names={names} onClose={() => setGalleryOpen(false)} />}
+
+      {/* 回合角色＋雙人畫廊快捷鍵 */}
+      <div className="draw-topbar-row">
+        <span className="hl-chip">{drawer === me ? '🎨 輪到你畫' : `👀 ${who} 畫，你猜`}</span>
+        <button type="button" className="btn-sm ghost tap" onClick={() => { sfx('tap'); setGalleryOpen(true) }}>
+          🖼️ 畫廊（{gallery.length}）
+        </button>
+      </div>
+
+      {/* 上一題成果＋筆觸回放＋一鍵收藏 */}
+      {prev && prev.word && prev.strokes && (
+        <div className="prev-art-bar">
+          <div className="prev-art-info">
+            <b>上一題「{prev.word}」</b>
+            <small>{prev.points ? `猜中 +${prev.points} 分` : `猜「${prev.guess ?? ''}」`}</small>
+          </div>
+          <div className="prev-art-actions">
+            <button type="button" className="btn-sm ghost tap" onClick={() => setReplayPrev((v) => !v)}>
+              {replayPrev ? '收起' : '▶ 回放'}
+            </button>
+            <button
+              type="button"
+              className={`btn-sm tap ${prevSaved ? 'ghost' : 'primary'}`}
+              disabled={prevSaved || savingPrev}
+              onClick={savePrevToGallery}
+            >
+              {prevSaved ? '✓ 已收藏' : '收藏'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {replayPrev && prev?.strokes && (
+        <div className="prev-replay-wrap">
+          <DrawReplayCanvas opsJson={prev.strokes} paperBg={paperBgFor(shell.theme)} defaultSpeed={4} autoPlay />
+        </div>
+      )}
+
+      {drawer === me ? (
+        r.strokes ? (
+          <div className="draw-wait-card">
+            <p className="draw-wait-title">畫好並已交給對方，等待猜題…</p>
+            <DrawReplayCanvas opsJson={r.strokes} paperBg={paperBgFor(shell.theme)} defaultSpeed={2} autoPlay={false} />
+          </div>
+        ) : (
+          <DrawerStudio
+            key={m.round}
+            hid={hid}
+            mid={m.id}
+            roundIdx={m.round}
+            me={me}
+            seed={seed}
+            difficulty={difficulty}
+            liveMode={m.mode === 'live'}
+            theme={shell.theme}
+            custom={custom}
+            onSubmit={onDraw}
+          />
+        )
+      ) : r.strokes ? (
+        <GuesserStudio key={m.round} r={r} seed={seed} difficulty={difficulty} theme={shell.theme} onSubmit={onGuess} />
+      ) : showLiveStream && liveCanvas ? (
+        <LiveCanvasPreview opsJson={liveCanvas.opsJson} theme={shell.theme} drawerName={who} />
+      ) : (
+        <div className="draw-wait-card">
+          <p className="muted center">等待 {who} 揀詞作畫…</p>
+        </div>
+      )}
+    </div>
   )
 }

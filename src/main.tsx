@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './arcade.css'
 import App from './App.tsx'
 
 // A new version's service worker takes over right away (skipWaiting); reload once so

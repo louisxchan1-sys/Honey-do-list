@@ -103,7 +103,7 @@ test('gomoku match to the end: winner gets the result, loser gets one fixed-id t
   playRound(A)
   assert.equal(m.status, 'done')
   assert.equal(m.winner, A)
-  assert.deepEqual(stakeTask(m), { id: 'game_m1', assignee: B, title: '洗碗', note: '🎮 五子棋輸咗嘅彩頭' })
+  assert.deepEqual(stakeTask(m), { id: 'game_m1', assignee: B, title: '洗碗', note: '🎮 五子棋落敗彩頭' })
   assert.equal(move(m, B, 100, 0), null, 'finished match takes no moves')
 })
 

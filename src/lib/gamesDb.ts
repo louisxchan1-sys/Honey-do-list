@@ -1,11 +1,17 @@
-// 小遊戲 hooks：綁定 app 個 db，再交俾 gameTx。
+// 小遊戲 hooks：綁定 app 的 db，交由 gameTx 讀寫並提供即時彈球 arena 訂閱。
 import { useEffect, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, type Timestamp } from 'firebase/firestore'
 import { db } from './firebase'
-import { createMatch, heartbeat, liveScore, matchesCol, updateMatch, type NewMatch } from './gameTx'
+import {
+  arenaRef, createMatch, galleryCol, heartbeat, liveScore, matchesCol, removeGalleryItem, saveGalleryItem, updateMatch,
+  writeDrawLiveCanvas, writePinballInput, writePinballState,
+  type ArenaFlipperInput, type DrawLiveCanvas, type NewMatch,
+} from './gameTx'
+import type { GalleryDraft, GalleryItem } from './draw'
 import { ASYNC_LIMIT_MS, expire, type Match, type MatchPatch } from './games'
+import type { PinballSnapshot } from './pinball'
 
-/** Match 加埋即時用嘅心跳同即場分數（唔入規則邏輯）。 */
+/** Match 附加即時心跳與即場分數（不進入純規則邏輯）。 */
 export type LiveMatch = Match & {
   hb?: Record<string, Timestamp | null>
   live?: Record<string, { r: number; s: number }>
@@ -21,14 +27,14 @@ export function useMatches(hid: string, me: string) {
       (e) => console.error('matches listener', e),
     )
   }, [hid])
-  // shortcut: 無雲端排程，任何一方開住應用程式時按最近限期清理。
+
   useEffect(() => {
-    const pending = items?.filter(m => m.status === 'active' && m.mode === 'async' && m.turnAt !== null)
+    const pending = items?.filter((m) => m.status === 'active' && m.mode === 'async' && m.turnAt !== null)
     if (!pending?.length) return
-    const deadline = Math.min(...pending.map(m => m.turnAt!)) + ASYNC_LIMIT_MS
+    const deadline = Math.min(...pending.map((m) => m.turnAt!)) + ASYNC_LIMIT_MS
     const timer = setTimeout(() => {
       for (const m of pending) {
-        if (expire(m, Date.now())) act(hid, m.id, me, x => expire(x, Date.now())).catch(console.error)
+        if (expire(m, Date.now())) act(hid, m.id, me, (x) => expire(x, Date.now())).catch(console.error)
       }
     }, Math.max(1, deadline - Date.now() + 1))
     return () => clearTimeout(timer)
@@ -60,7 +66,83 @@ export const beat = (hid: string, id: string, me: string) => heartbeat(db!, hid,
 export const pushScore = (hid: string, id: string, me: string, round: number, score: number) =>
   liveScore(db!, hid, id, me, round, score)
 
-/** 每 250ms 更新一次嘅時鐘。 */
+export const pushPinballState = (hid: string, mid: string, snap: PinballSnapshot) =>
+  writePinballState(db!, hid, mid, snap)
+
+export const pushPinballInput = (hid: string, mid: string, me: string, input: ArenaFlipperInput) =>
+  writePinballInput(db!, hid, mid, me, input)
+
+/** 訂閱彈球房主同步的物理狀態。 */
+export function usePinballArenaState(hid: string, mid: string, enabled: boolean) {
+  const [snap, setSnap] = useState<PinballSnapshot | null>(null)
+  useEffect(() => {
+    if (!db || !enabled) return
+    return onSnapshot(
+      arenaRef(db, hid, mid, 'state'),
+      (d) => { if (d.exists()) setSnap(d.data() as PinballSnapshot) },
+      (e) => console.error('pinball state listener', e),
+    )
+  }, [hid, mid, enabled])
+  return snap
+}
+
+/** 訂閱對方即時擋板按鍵狀態。 */
+export function usePinballOppInput(hid: string, mid: string, oppUid: string, enabled: boolean) {
+  const [input, setInput] = useState<ArenaFlipperInput | null>(null)
+  useEffect(() => {
+    if (!db || !enabled || !oppUid) return
+    return onSnapshot(
+      arenaRef(db, hid, mid, `input_${oppUid}`),
+      (d) => { if (d.exists()) setInput(d.data() as ArenaFlipperInput) },
+      (e) => console.error('pinball input listener', e),
+    )
+  }, [hid, mid, oppUid, enabled])
+  return input
+}
+
+export const pushDrawLiveCanvas = (hid: string, mid: string, payload: DrawLiveCanvas) =>
+  writeDrawLiveCanvas(db!, hid, mid, payload)
+
+/** 訂閱你畫我猜即時畫布串流。 */
+export function useDrawLiveCanvas(hid: string, mid: string, enabled: boolean) {
+  const [live, setLive] = useState<DrawLiveCanvas | null>(null)
+  useEffect(() => {
+    if (!db || !enabled) return
+    return onSnapshot(
+      arenaRef(db, hid, mid, 'canvas'),
+      (d) => { if (d.exists()) setLive(d.data() as DrawLiveCanvas) },
+      (e) => console.error('draw live listener', e),
+    )
+  }, [hid, mid, enabled])
+  return live
+}
+
+/** 訂閱家庭「雙人畫廊」收藏列表（依最新排序）。 */
+export function useGallery(hid: string) {
+  const [items, setItems] = useState<GalleryItem[]>([])
+  useEffect(() => {
+    if (!db) return
+    return onSnapshot(
+      galleryCol(db, hid),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ ...(d.data({ serverTimestamps: 'estimate' }) as Omit<GalleryItem, 'id'>), id: d.id }))
+          .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
+        setItems(list)
+      },
+      (e) => console.error('gallery listener', e),
+    )
+  }, [hid])
+  return items
+}
+
+export const addToGallery = (hid: string, uid: string, draft: GalleryDraft) =>
+  saveGalleryItem(db!, hid, uid, draft)
+
+export const deleteGalleryItem = (hid: string, gid: string) =>
+  removeGalleryItem(db!, hid, gid)
+
+/** 每 ms 毫秒更新一次的時鐘。 */
 export function useNow(ms = 250) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
