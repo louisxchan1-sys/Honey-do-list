@@ -63,6 +63,7 @@ export function Games({ user, household, matches, openMatch, setOpenMatch }: Pro
           me={me}
           household={household}
           gallery={gallery}
+          galleryOpen={galleryOpen}
           onOpenGallery={() => setGalleryOpen(true)}
           onClose={() => setOpenMatch(null)}
           onRematch={() =>
@@ -374,6 +375,7 @@ interface ViewProps {
   me: string
   household: Household
   gallery: GalleryItem[]
+  galleryOpen: boolean
   onOpenGallery: () => void
   onClose: () => void
   onRematch: () => void
@@ -382,7 +384,7 @@ interface ViewProps {
   setOpenMatch: (id: string | null) => void
 }
 
-function MatchView({ m, me, household, gallery, onOpenGallery, onClose, onRematch, creating, setCreating, setOpenMatch }: ViewProps) {
+function MatchView({ m, me, household, gallery, galleryOpen, onOpenGallery, onClose, onRematch, creating, setCreating, setOpenMatch }: ViewProps) {
   const hid = household.id
   const names = household.memberNames
   const opp = other(m, me)
@@ -451,7 +453,7 @@ function MatchView({ m, me, household, gallery, onOpenGallery, onClose, onRematc
 
   return (
     <div className="app games">
-      {party && <Confetti />}
+      {party && !galleryOpen && !creating && <Confetti />}
       <header className="topbar">
         <button className="link tap" onClick={onClose}>‹ 大廳</button>
         <h1 className="match-title">{matchTitle(m)}</h1>

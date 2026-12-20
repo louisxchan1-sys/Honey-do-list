@@ -350,7 +350,7 @@ function GuesserStudio({
   }
 
   return (
-    <div className="draw-studio">
+    <div className="draw-studio draw-guess-studio">
       <div className="draw-word-bar">
         <span className="draw-word-pill">請猜 <b>{len} 字</b></span>
         {cfg.maxHints > 0 && (
