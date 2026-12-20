@@ -197,6 +197,13 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar button.on { color: var(--brand-ink); }
 
+/* ---------- Expenses ---------- */
+.exp-summary { padding: 4px 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.exp-total { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; }
+.exp-total b { font-size: 22px; }
+.exp-cat { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
+.exp-row { display: flex; justify-content: space-between; gap: 12px; }
+
 /* ---------- Albums ---------- */
 .icon-btn.add { font-size: 28px; color: var(--brand-ink); }
 .albums { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
