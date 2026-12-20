@@ -516,7 +516,6 @@ body.typing .tabbar { display: none; }
 .pet-badge { margin-left: auto; display: grid; place-items: center; }
 .pet-cat { position: relative; display: inline-block; }
 .pet-cat img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
-.pet-cat.sick img { filter: grayscale(1) brightness(0.9); } /* 後備：等病貓圖 */
 .pet-cat.fed img { animation: pet-bounce 0.7s ease-out 2; }
 .pet-bowl { position: absolute; left: 50%; bottom: -4px; font-size: 0.6em; translate: -50% 0; opacity: 0; animation: pet-bowl 2s ease-out; }
 .pet-badge .pet-bowl { font-size: 16px; }
