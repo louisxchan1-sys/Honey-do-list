@@ -5,15 +5,15 @@ import { OUTFITS, petNow, type PetDoc } from '../lib/pet'
 
 const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
 
-/** 隻貓（病咗就換原裝＋灰階後備，等病貓圖）。啱啱食完嘢會彈一彈、出飯碗同飄字。 */
+/** 隻貓（病咗就換病貓圖：同一畫布、腳底同高，切換唔跳位）。啱啱食完嘢會彈一彈、出飯碗同飄字。 */
 function Cat({ pet, size }: { pet: PetDoc; size: number }) {
   const [loadedAt] = useState(Date.now)
   const sick = petNow(pet, Date.now()).sick
-  const src = OUTFITS.find((o) => o.id === (sick ? 'base' : pet.outfit))?.src ?? OUTFITS[0].src
+  const src = sick ? '/pet/cat_01_sick.webp' : OUTFITS.find((o) => o.id === pet.outfit)?.src ?? OUTFITS[0].src
   const fed = pet.lastFedAt > loadedAt
   return (
     // key: restart the CSS animations every time someone feeds it.
-    <span key={pet.lastFedAt} className={`pet-cat${fed ? ' fed' : ''}${sick ? ' sick' : ''}`} style={{ width: size, height: size }}>
+    <span key={pet.lastFedAt} className={`pet-cat${fed ? ' fed' : ''}`} style={{ width: size, height: size }}>
       <img src={src} alt="" width={size} height={size} />
       {fed && (
         <>
