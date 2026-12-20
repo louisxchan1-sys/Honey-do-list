@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   ASYNC_LIMIT_MS, COOP_ROUNDS, VERSUS, accept, achievements, current, disconnected, drawPool, dropIndex, editStake, end,
-  expired, lineWin, memoryDeck, monthlyChampion, move, newRound, numRace, outcome, pickFirst, pickGames, playerStats, rng,
+  expire, expired, forfeit, lineWin, memoryDeck, monthlyChampion, move, newRound, numRace, outcome, pickFirst, pickGames, playerStats, rng,
   stakeTask, submitDrawing, submitGuess, submitScore, voteCancel, waitingOn, wordTiles, type Match, type MatchPatch,
 } from './games.ts'
 
@@ -78,6 +78,7 @@ test('stake: both must agree, editing resets agreement, locked once started', ()
   let m = base()
   m = apply(m, editStake(m, B, { kind: 'wheel', options: ['洗碗', '倒垃圾'] }))
   assert.deepEqual(m.accepted, [B])
+  assert.equal(accept(m, A, 5, base().stake), null)
   assert.equal(accept(m, B, 0), null)
   m = apply(m, accept(m, A, 5))
   assert.equal(m.status, 'active')
@@ -203,4 +204,19 @@ test('stats, streaks, achievements and monthly champion', () => {
   assert.deepEqual(monthlyChampion(ms, 2026, 11), [A])
   assert.deepEqual(monthlyChampion(ms, 2026, 10), [A, B], 'tie shares the title')
   assert.deepEqual(monthlyChampion(ms, 2026, 9), [], 'no wins, no champion')
+})
+
+test('expire voids only overdue async matches; forfeit only for live after 60 s silence', () => {
+  const a = started({ mode: 'async' })
+  assert.equal(expire(a, a.turnAt! + ASYNC_LIMIT_MS), null)
+  const v = apply(a, expire(a, a.turnAt! + ASYNC_LIMIT_MS + 1))
+  assert.equal(v.status, 'void')
+  assert.equal(stakeTask(v), null)
+  const l = started({ mode: 'live' })
+  assert.equal(forfeit(l, A, 100_000, 50_000, 1), null)
+  assert.equal(forfeit(a, A, 200_000, 0, 1), null, 'async never forfeits')
+  const f = apply(l, forfeit(l, A, 200_000, 100_000, 1))
+  assert.equal(f.winner, A)
+  assert.equal(f.endReason, 'forfeit')
+  assert.equal(stakeTask(f), null)
 })

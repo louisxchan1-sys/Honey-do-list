@@ -1,3 +1,5 @@
+import { MatchRow } from './Games'
+import { waitingOn, type Match } from '../lib/games'
 import { useEffect, useMemo, useState } from 'react'
 import type { User } from 'firebase/auth'
 import { addTask, deleteTask, markUrgentSeen, toggleTask, updateTask } from '../lib/data'
@@ -50,6 +52,8 @@ interface HomeProps {
   onOpenPet: () => void
   user: User
   household: Household
+  matches: Match[] | null
+  onOpenMatch: (id: string) => void
   tasks: Task[] | null
   /** A task to open right away (tapped in the chat). */
   openTask: string | null
@@ -58,7 +62,7 @@ interface HomeProps {
   onMention: (taskId: string) => void
 }
 
-export function Home({ user, household, tasks, openTask, onOpened, onMention, pet, onOpenPet }: HomeProps) {
+export function Home({ matches, onOpenMatch, user, household, tasks, openTask, onOpened, onMention, pet, onOpenPet }: HomeProps) {
   const [tab, setTab] = useState<'open' | 'done'>('open')
   const [filter, setFilter] = useState<Filter>('all')
   const [editing, setEditing] = useState<Task | 'new' | null>(null)
@@ -70,6 +74,7 @@ export function Home({ user, household, tasks, openTask, onOpened, onMention, pe
   const [closed, setClosed] = useState<Set<string>>(new Set())
 
   const me = user.uid
+  const challenges = (matches ?? []).filter(m => waitingOn(m).includes(me))
   const partner = household.members.find((m) => m !== me)
   const hid = household.id
   const today = todayISO()
@@ -160,6 +165,12 @@ export function Home({ user, household, tasks, openTask, onOpened, onMention, pe
         </button>
       </header>
 
+      {challenges.length > 0 && (
+        <section className="game-section">
+          <h3>未完成挑戰</h3>
+          {challenges.map(m => <MatchRow key={m.id} m={m} me={me} household={household} onOpen={() => onOpenMatch(m.id)} />)}
+        </section>
+      )}
       <TogetherCard household={household} />
 
       {!partner && (

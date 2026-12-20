@@ -1,3 +1,4 @@
+import { taskDoc } from './taskDoc'
 import { useEffect, useState } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
 import {
@@ -196,15 +197,7 @@ export function displayName(user: User) {
 const tasksCol = (hid: string) => collection(db!, 'households', hid, 'tasks')
 
 export function addTask(hid: string, uid: string, input: TaskInput) {
-  return addDoc(tasksCol(hid), {
-    ...input,
-    seenBy: [uid],
-    done: false,
-    doneAt: null,
-    doneBy: null,
-    createdBy: uid,
-    createdAt: serverTimestamp(),
-  })
+  return addDoc(tasksCol(hid), taskDoc(uid, input))
 }
 
 export function updateTask(hid: string, id: string, input: TaskInput, uid: string, wasUrgent: boolean) {

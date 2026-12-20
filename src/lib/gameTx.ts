@@ -2,6 +2,7 @@
 import {
   collection, doc, getDoc, runTransaction, serverTimestamp, updateDoc, writeBatch, type Firestore,
 } from 'firebase/firestore'
+import { taskDoc } from './taskDoc.ts'
 import { matchTitle, rng, stakeTask, type GameChoice, type Match, type MatchPatch, type Mode, type Stake, pickGames } from './games.ts'
 
 export const matchesCol = (db: Firestore, hid: string) => collection(db, 'households', hid, 'matches')
@@ -60,10 +61,9 @@ function settle(db: Firestore, hid: string, id: string, me: string, change: (m: 
     if (m.status === 'active' && after.status !== 'active') {
       const task = stakeTask(after)
       if (task) {
-        tx.set(doc(db, 'households', hid, 'tasks', task.id), {
+        tx.set(doc(db, 'households', hid, 'tasks', task.id), taskDoc(me, {
           title: task.title, note: task.note, assignee: task.assignee, dueDate: null, urgent: false, repeat: null,
-          seenBy: [me], done: false, doneAt: null, doneBy: null, createdBy: me, createdAt: serverTimestamp(),
-        })
+        }))
       }
       tx.set(doc(db, 'households', hid, 'messages', `game_${id}`), {
         from: me, text: '', taskId: task?.id ?? null, matchId: id, unsent: false, reactions: {}, createdAt: serverTimestamp(),

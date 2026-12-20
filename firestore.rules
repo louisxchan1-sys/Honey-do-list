@@ -190,7 +190,11 @@ service cloud.firestore {
             && m.kind in ['versus', 'coop']
             && m.mode in ['live', 'async']
             && m.bestOf in [3, 5]
-            && m.games is list && m.games.size() >= 1 && m.games.size() <= 3
+            && m.games is list && m.games.size() in [1, 3] && m.games.toSet().size() == m.games.size()
+            && (m.kind == 'coop'
+              ? (m.games == ['draw'] && m.stake.kind == 'none' && m.winner == null && m.stakeResult == null)
+              : (m.games.hasOnly(['gomoku', 'connect4', 'cattap', 'memory', 'pinball', 'numrace'])
+                && (m.mode == 'live' || !m.games.hasAny(['cattap', 'pinball']))))
             && m.status in ['pending', 'active', 'done', 'void', 'cancelled']
             && m.stake is map && m.stake.kind in ['none', 'text', 'wheel']
             && m.accepted is list && m.accepted.size() <= 2
@@ -209,7 +213,16 @@ service cloud.firestore {
         allow update: if signedIn() && isMember(hid) && validMatch(request.resource.data)
           && resource.data.status in ['pending', 'active']
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(fixedKeys())
-          && (resource.data.status == 'pending' || request.resource.data.stake == resource.data.stake);
+          && (resource.data.status == 'pending'
+            ? (request.resource.data.status == 'pending' && request.resource.data.accepted == [uid()]
+              || request.resource.data.status == 'cancelled'
+              || (request.resource.data.status == 'active'
+                && !(uid() in resource.data.accepted)
+                && request.resource.data.stake == resource.data.stake
+                && request.resource.data.accepted == resource.data.accepted.concat([uid()])))
+            : (request.resource.data.status != 'pending'
+              && request.resource.data.stake == resource.data.stake
+              && request.resource.data.accepted == resource.data.accepted));
       }
 
       // 你畫我猜自訂詞庫。

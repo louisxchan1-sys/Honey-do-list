@@ -25,6 +25,8 @@ export interface Message {
   text: string
   /** 引用任務：被引用任務嘅 id。 */
   taskId: string | null
+  /** 小遊戲邀請卡／結果卡。 */
+  matchId?: string
   /** 收回：撤回後 text 清空、taskId 清走。 */
   unsent: boolean
   /** uid -> emoji */

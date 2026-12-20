@@ -270,7 +270,10 @@ export function editStake(m: Match, me: string, stake: Stake): MatchPatch | null
 }
 
 /** 同意而家個彩頭；兩個都同意就開局，彩頭由此鎖定。 */
-export function accept(m: Match, me: string, now: number): MatchPatch | null {
+export function accept(m: Match, me: string, now: number, seen: Stake = m.stake): MatchPatch | null {
+  if (seen.kind !== m.stake.kind) return null
+  if (seen.kind === 'text' && m.stake.kind === 'text' && seen.text !== m.stake.text) return null
+  if (seen.kind === 'wheel' && m.stake.kind === 'wheel' && JSON.stringify(seen.options) !== JSON.stringify(m.stake.options)) return null
   if (m.status !== 'pending' || m.accepted.includes(me) || !m.players.includes(me)) return null
   const accepted = [...m.accepted, me]
   if (!m.players.every((p) => accepted.includes(p))) return { accepted }
@@ -359,6 +362,15 @@ export const expired = (m: Pick<Match, 'status' | 'mode' | 'turnAt'>, now: numbe
 
 /** 兩邊心跳都用伺服器時間，所以唔受手機時鐘影響。 */
 export const disconnected = (myBeat: number, oppBeat: number) => myBeat - oppBeat > DISCONNECT_MS
+
+/** 非同步逾期：整場作廢（冇勝負、冇彩頭）。 */
+export const expire = (m: Match, now: number): MatchPatch | null => (expired(m, now) ? end(m, null, 'expired', now) : null)
+
+/** 即時對戰：對方心跳停咗 60 秒，我判勝；記戰績但唔派彩頭。 */
+export function forfeit(m: Match, me: string, myBeat: number, oppBeat: number, now: number): MatchPatch | null {
+  if (!live(m) || m.mode !== 'live' || !m.players.includes(me) || !disconnected(myBeat, oppBeat)) return null
+  return m.kind === 'coop' ? end(m, null, 'cancelled', now) : end(m, me, 'forfeit', now)
+}
 
 /** 輪到邊個做嘢（首頁「輪到你」）。非同步同題遊戲：未交分嗰個。 */
 export function waitingOn(m: Match): string[] {

@@ -177,9 +177,20 @@ test('another household cannot read or write our matches, stats or word bank', a
 
 test('only members as listed players; fixed fields cannot change', async () => {
   const id = await createMatch(db('a'), HID, 'a', 'b', { choice: 'gomoku', mode: 'live', bestOf: 3, stake: { kind: 'none' } })
+  const initial = (await getDoc(matchRef(db('a'), HID, id))).data()!
+  for (const games of [['draw'], ['pinball'], ['cattap'], ['memory', 'memory', 'numrace']]) {
+    await assertFails(addDoc(collection(db('a'), 'households', HID, 'matches'), {
+      ...initial, mode: 'async', games, createdAt: serverTimestamp(),
+    }))
+  }
   await assertFails(updateDoc(matchRef(db('b'), HID, id), { games: ['connect4'] }))
   await assertFails(updateDoc(matchRef(db('b'), HID, id), { players: ['b', 'a'] }))
   await assertFails(updateDoc(matchRef(db('b'), HID, id), { winner: 'zzz' }))
   await assertSucceeds(updateDoc(matchRef(db('b'), HID, id), { stake: { kind: 'text', text: '按摩' }, accepted: ['b'] }))
   assert.ok(current(await read(HID, id)) === undefined)
+  await assertFails(updateDoc(matchRef(db('b'), HID, id), { status: 'active', accepted: ['b', 'a'] }))
+  await assertFails(updateDoc(matchRef(db('a'), HID, id), { status: 'active', accepted: ['b', 'a'], stake: { kind: 'none' } }))
+  await updateMatch(db('a'), HID, id, 'a', m => accept(m, 'a', Date.now()))
+  await assertFails(updateDoc(matchRef(db('a'), HID, id), { status: 'pending' }))
+  await assertFails(updateDoc(matchRef(db('a'), HID, id), { stake: { kind: 'none' } }))
 })
