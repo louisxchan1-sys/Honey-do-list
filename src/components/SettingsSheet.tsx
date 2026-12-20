@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { signOut } from 'firebase/auth'
 import { auth } from '../lib/firebase'
 import { renameMember } from '../lib/data'
+import { appShareUrl, canNativeShare, copyAppLink, shareAppLink } from '../lib/share'
 import type { Household } from '../lib/types'
 import { NotificationSetting } from './NotificationSetting'
 import { CalendarSetting } from './CalendarSetting'
@@ -9,11 +10,37 @@ import { CalendarSetting } from './CalendarSetting'
 export function SettingsSheet({ household, myUid, onClose }: { household: Household; myUid: string; onClose: () => void }) {
   const [name, setName] = useState(household.memberNames[myUid] ?? '')
   const [copied, setCopied] = useState(false)
+  const [linkCopied, setLinkCopied] = useState(false)
+  const [shareError, setShareError] = useState('')
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const partner = household.members.find((m) => m !== myUid)
+  const canShare = canNativeShare()
+
+  useEffect(() => () => clearTimeout(copyTimer.current), [])
+
+  function markLinkCopied() {
+    setLinkCopied(true)
+    clearTimeout(copyTimer.current)
+    copyTimer.current = setTimeout(() => setLinkCopied(false), 2000)
+  }
 
   async function copy() {
     await navigator.clipboard?.writeText(household.inviteCode)
     setCopied(true)
+  }
+
+  async function handleShare() {
+    setShareError('')
+    const res = await shareAppLink(appShareUrl())
+    if (res === 'copied') markLinkCopied()
+    else if (res === 'failed') setShareError('未能分享，請手動複製網址。')
+  }
+
+  async function handleCopyLink() {
+    setShareError('')
+    const ok = await copyAppLink(appShareUrl())
+    if (ok) markLinkCopied()
+    else setShareError('未能複製，請手動複製網址。')
   }
 
   return (
@@ -43,6 +70,15 @@ export function SettingsSheet({ household, myUid, onClose }: { household: Househ
         <NotificationSetting myUid={myUid} />
 
         <CalendarSetting />
+
+        <label className="label">分享 App</label>
+        <div className="row share-row">
+          {canShare && <button type="button" className="btn ghost" onClick={handleShare}>分享連結</button>}
+          <button type="button" className="btn ghost" onClick={handleCopyLink}>
+            {linkCopied ? '已複製 ✓' : '複製連結'}
+          </button>
+        </div>
+        {shareError && <p className="error small">{shareError}</p>}
 
         <div className="sheet-actions">
           <button className="btn danger" onClick={() => signOut(auth!)}>登出</button>

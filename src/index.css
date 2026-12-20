@@ -58,6 +58,7 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 6px 0 -4px; }
 .row { display: flex; gap: 8px; }
 .row .btn { flex: none; }
+.share-row .btn { flex: 1; }
 
 /* ---------- Centered screens ---------- */
 .center-screen {

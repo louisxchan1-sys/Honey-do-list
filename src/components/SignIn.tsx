@@ -66,7 +66,7 @@ export function SignIn() {
       ) : (
         <form className="stack" onSubmit={submit}>
           {isNew && (
-            <input className="field" placeholder="你的稱呼（例如 Louis）" value={name}
+            <input className="field" placeholder="你的稱呼" value={name}
               onChange={(e) => setName(e.target.value)} autoComplete="nickname" />
           )}
           <input className="field" type="email" placeholder="電郵" value={email} required
