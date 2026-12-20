@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_CENTS, amountInput, byCategory, formatHKD, monthRange, monthTotal, parseAmount } from './expenses.ts'
+import { MAX_CENTS, donutSegments, amountInput, byCategory, formatHKD, monthRange, monthTotal, parseAmount } from './expenses.ts'
 
 test('parseAmount converts dollars to cents', () => {
   assert.equal(parseAmount('12'), 1200)
@@ -41,4 +41,34 @@ test('monthTotal and byCategory', () => {
 test('monthRange crosses years', () => {
   assert.deepEqual(monthRange('2026-12'), ['2026-12-01', '2027-01-01'])
   assert.deepEqual(monthRange('2026-02'), ['2026-02-01', '2026-03-01'])
+})
+
+test('donutSegments: lengths fill the circle, percents sum to 100', () => {
+  const segs = donutSegments([
+    { category: 'food', total: 500 }, { category: 'transport', total: 250 }, { category: 'fun', total: 250 },
+  ], 100)
+  assert.deepEqual(segs.map((s) => [s.category, s.pct, s.length, s.offset]), [
+    ['food', 50, 50, 0], ['transport', 25, 25, 50], ['fun', 25, 25, 75],
+  ])
+})
+
+test('donutSegments: rounding thirds still sums to 100', () => {
+  const segs = donutSegments([
+    { category: 'food', total: 1 }, { category: 'home', total: 1 }, { category: 'other', total: 1 },
+  ], 300)
+  assert.equal(segs.reduce((a, s) => a + s.pct, 0), 100)
+  assert.deepEqual(segs.map((s) => s.pct).sort(), [33, 33, 34])
+  assert.ok(Math.abs(segs.reduce((a, s) => a + s.length, 0) - 300) < 1e-9)
+})
+
+test('donutSegments: several categories needing round-up still sum to 100', () => {
+  const segs = donutSegments([
+    { category: 'home', total: 89900 }, { category: 'daily', total: 23990 }, { category: 'fun', total: 15000 },
+    { category: 'food', total: 4580 }, { category: 'transport', total: 1200 },
+  ], 1)
+  assert.deepEqual(segs.map((s) => s.pct), [67, 18, 11, 3, 1])
+})
+
+test('donutSegments: empty month gives no segments', () => {
+  assert.deepEqual(donutSegments([], 100), [])
 })
