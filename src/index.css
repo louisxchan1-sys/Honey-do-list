@@ -558,3 +558,11 @@ body.typing .tabbar { display: none; }
 .stop-time { width: 120px; padding: 6px 10px; font-size: 15px; }
 .place-search gmp-place-autocomplete { width: 100%; }
 .place-sheet { min-height: 60dvh; }
+
+/* ---------- 購物 ---------- */
+.pet-photo { width: 140px; aspect-ratio: 1; border-radius: 50%; margin: 0 auto 8px; background: #fbe9e5; font-size: 56px; }
+.shop-bought-head { display: flex; justify-content: space-between; align-items: center; }
+.shop-bought-head .btn { height: 34px; padding: 0 14px; font-size: 14px; }
+.shop-done { background: radial-gradient(circle at 50% 45%, #ffcf6b 0, #f39a3d 60%, #c8682a 100%); }
+.shop-done .urgent-name { animation: none; }
+.shop-done .urgent-ok { color: #c8682a; }

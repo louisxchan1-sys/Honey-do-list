@@ -30,6 +30,7 @@ export default defineConfig({
           { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
           { src: 'pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
+        shortcuts: [{ name: '購物清單', short_name: '購物', url: '/?page=shopping', icons: [{ src: 'pwa-192.png', sizes: '192x192' }] }],
       },
     }),
   ],

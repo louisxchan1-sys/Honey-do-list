@@ -1,4 +1,4 @@
-export type Page = 'tasks' | 'calendar' | 'chat' | 'expenses' | 'trips' | 'albums' | 'pet'
+export type Page = 'tasks' | 'calendar' | 'chat' | 'shopping' | 'expenses' | 'trips' | 'albums' | 'pet'
 
 export function TabBar({ page, onChange, unread }: { page: Page; onChange: (p: Page) => void; unread: number }) {
   return (
@@ -17,6 +17,10 @@ export function TabBar({ page, onChange, unread }: { page: Page; onChange: (p: P
           {unread > 0 && <span className="tab-badge" aria-label={`${unread} 條未讀`}>{unread > 99 ? '99+' : unread}</span>}
         </span>
         <span>聊天室</span>
+      </button>
+      <button className={page === 'shopping' ? 'on' : ''} onClick={() => onChange('shopping')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6.2" /><circle cx="9.5" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>
+        <span>購物</span>
       </button>
       <button className={page === 'expenses' ? 'on' : ''} onClick={() => onChange('expenses')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M7 15h4" /></svg>
