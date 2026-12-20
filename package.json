@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "node --test src/lib/*.test.ts",
-    "test:rules": "npx -y firebase-tools@latest emulators:exec --only firestore --project demo-honey \"node --test tests/*.rules.test.ts\""
+    "test:rules": "npx -y firebase-tools@latest emulators:exec --only firestore --project demo-honey \"node --test --test-concurrency=1 tests/*.rules.test.ts\""
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
