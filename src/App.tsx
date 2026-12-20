@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { User } from 'firebase/auth'
 import { isConfigured } from './lib/firebase'
 import type { Household } from './lib/types'
-import { ensureProfile, useAuthUser, useHousehold, useHouseholdId, useTasks } from './lib/data'
+import { ensureProfile, useAuthUser, useHousehold, useHouseholdId, usePet, useTasks } from './lib/data'
 import { unreadCount, useChatReads, useMessages } from './lib/chat'
 import { Chat } from './components/Chat'
 import { Home } from './components/Home'
@@ -12,6 +12,7 @@ import { Logo } from './components/Logo'
 import { Albums } from './components/Albums'
 import { Calendar } from './components/Calendar'
 import { TabBar, type Page } from './components/TabBar'
+import { PetPage } from './components/Pet'
 
 function Splash() {
   return (
@@ -59,7 +60,7 @@ function SignedIn({ user }: { user: User }) {
   return <Pages user={user} household={household} />
 }
 
-const PAGES: Page[] = ['tasks', 'calendar', 'chat', 'albums']
+const PAGES: Page[] = ['tasks', 'calendar', 'chat', 'albums', 'pet']
 const startParam = (name: string) => new URLSearchParams(location.search).get(name)
 const startPage = (): Page => PAGES.find((p) => p === startParam('page')) ?? 'tasks'
 
@@ -71,6 +72,7 @@ function Pages({ user, household }: { user: User; household: Household }) {
   const tasks = useTasks(hid)
   const messages = useMessages(hid)
   const reads = useChatReads(hid)
+  const pet = usePet(hid)
   /** 引用任務：由任務「喺聊天室講」帶過嚟，等緊發送。 */
   const [mention, setMention] = useState<string | null>(null)
   /** 由聊天室撳任務卡：轉去任務頁打開嗰個任務。 */
@@ -92,13 +94,15 @@ function Pages({ user, household }: { user: User; household: Household }) {
   return (
     <>
       {page === 'tasks' ? (
-        <Home user={user} household={household} tasks={tasks} openTask={openTask} onOpened={() => setOpenTask(null)}
+        <Home user={user} household={household} tasks={tasks} openTask={openTask} onOpened={() => setOpenTask(null)} pet={pet} onOpenPet={() => setPage('pet')}
           onMention={(id) => { setMention(id); setPage('chat') }} />
       ) : page === 'calendar' ? (
         <Calendar user={user} household={household} tasks={tasks} gcal={gcal} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }} />
       ) : page === 'chat' ? (
         <Chat user={user} household={household} messages={messages} reads={reads} tasks={tasks}
           mention={mention} setMention={setMention} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }} />
+      ) : page === 'pet' ? (
+        <PetPage householdId={hid} pet={pet} />
       ) : (
         <Albums user={user} household={household} />
       )}

@@ -18,6 +18,7 @@ import {
 import { auth, db } from './firebase'
 import { nextDue } from './repeat'
 import { todayISO } from './dates'
+import { feed, newPet, type Outfit, type PetDoc } from './pet'
 import type { Household, Task, TaskInput } from './types'
 
 /* ---------- Hooks ---------- */
@@ -95,6 +96,38 @@ export function useTasks(householdId: string | null | undefined) {
     )
   }, [householdId])
   return tasks
+}
+
+/** 全家共用嘅寵物（households/{hid}/pet/state）。未有文件時當佢啱啱出世。 */
+export function usePet(householdId: string | null | undefined) {
+  const [pet, setPet] = useState<PetDoc | null>(null)
+  useEffect(() => {
+    if (!db || !householdId) return
+    return listenWithRetry((onError) =>
+      onSnapshot(
+        petRef(householdId),
+        (snap) => setPet(snap.exists() ? (snap.data() as PetDoc) : newPet(Date.now())),
+        onError,
+      ),
+    )
+  }, [householdId])
+  return pet
+}
+
+const petRef = (hid: string) => doc(db!, 'households', hid, 'pet', 'state')
+
+export async function setPetOutfit(hid: string, outfit: Outfit) {
+  if (!db) return
+  const snap = await getDoc(petRef(hid))
+  await (snap.exists() ? updateDoc(petRef(hid), { outfit }) : setDoc(petRef(hid), { ...newPet(Date.now()), outfit }))
+}
+
+/** 完成任務餵一餐。讀唔到（離線又冇快取）就唔餵，免得用新寵物蓋咗舊嗰隻。 */
+// shortcut: read-then-write, so two ticks in the same instant can lose one feed; use a transaction if that ever matters.
+async function feedPet(hid: string) {
+  const snap = await getDoc(petRef(hid))
+  const now = Date.now()
+  await setDoc(petRef(hid), feed(snap.exists() ? (snap.data() as PetDoc) : newPet(now), now))
 }
 
 /* ---------- Household ---------- */
@@ -198,6 +231,8 @@ export async function toggleTask(hid: string, task: Task, uid: string, next?: Ta
     doneBy: done ? uid : null,
   }
   if (done) {
+    // Separate write: a pet problem must never stop the task from ticking.
+    feedPet(hid).catch((e) => console.warn('pet feed failed', e))
     if (task.repeat) {
       const ref = doc(tasksCol(hid))
       batch.set(ref, {
