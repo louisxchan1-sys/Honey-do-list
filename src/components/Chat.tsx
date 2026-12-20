@@ -1,3 +1,5 @@
+import { MatchCard } from './Games'
+import type { Match } from '../lib/games'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { User } from 'firebase/auth'
 import {
@@ -29,6 +31,8 @@ interface Props {
   household: Household
   messages: Message[] | null
   reads: Record<string, ChatRead>
+  matches: Match[] | null
+  onOpenMatch: (id: string) => void
   tasks: Task[] | null
   /** A task to quote in the next message (from 「喺聊天室講」). */
   mention: string | null
@@ -63,7 +67,7 @@ export function TaskCard({ taskId, tasks, household, onOpen }: { taskId: string;
     : <div className={cls}>{inner}</div>
 }
 
-export function Chat({ user, household, messages, reads, tasks, mention, setMention, onOpenTask }: Props) {
+export function Chat({ matches, onOpenMatch, user, household, messages, reads, tasks, mention, setMention, onOpenTask }: Props) {
   const me = user.uid
   const hid = household.id
   const partner = household.members.find((m) => m !== me)
@@ -219,6 +223,10 @@ export function Chat({ user, household, messages, reads, tasks, mention, setMent
                     <div className="bubble unsent">{mine ? '你' : partnerName}收回咗一條訊息</div>
                   ) : (
                     <div className={`bubble ${selected === m.id ? 'selected' : ''}`} onClick={() => select(m)}>
+                      {m.matchId && (
+                        <MatchCard id={m.matchId} matches={matches} me={me} household={household}
+                          onOpen={() => onOpenMatch(m.matchId!)} />
+                      )}
                       {m.taskId && (
                         <TaskCard taskId={m.taskId} tasks={tasks} household={household}
                           onOpen={() => onOpenTask(m.taskId!)} />

@@ -17,6 +17,8 @@ import { Trips } from './components/Trips'
 import { Us } from './components/Us'
 import { TabBar, US_PAGES, type Page, type Tab } from './components/TabBar'
 import { PetPage } from './components/Pet'
+import { Games } from './components/Games'
+import { useMatches } from './lib/gamesDb'
 
 function Splash() {
   return (
@@ -77,6 +79,9 @@ function Pages({ user, household }: { user: User; household: Household }) {
   const messages = useMessages(hid)
   const reads = useChatReads(hid)
   const pet = usePet(hid)
+  const matches = useMatches(hid, user.uid)
+  const [openMatch, setOpenMatch] = useState<string | null>(null)
+  const goMatch = (id: string) => { setOpenMatch(id); setPage('games') }
   /** 引用任務：由任務「喺聊天室講」帶過嚟，等緊發送。 */
   const [mention, setMention] = useState<string | null>(null)
   /** 由聊天室撳任務卡：轉去任務頁打開嗰個任務。 */
@@ -108,18 +113,22 @@ function Pages({ user, household }: { user: User; household: Household }) {
         <Us household={household} myUid={user.uid} onOpen={setPage} />
       ) : page === 'tasks' ? (
         <Home user={user} household={household} tasks={tasks} openTask={openTask} onOpened={() => setOpenTask(null)} pet={pet} onOpenPet={() => setPage('homePet')}
+          matches={matches} onOpenMatch={goMatch}
           onMention={(id) => { setMention(id); setPage('chat') }} />
       ) : page === 'calendar' ? (
         <Calendar user={user} household={household} tasks={tasks} gcal={gcal} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }} />
       ) : page === 'chat' ? (
         <Chat user={user} household={household} messages={messages} reads={reads} tasks={tasks}
-          mention={mention} setMention={setMention} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }} />
+          mention={mention} setMention={setMention} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }}
+          matches={matches} onOpenMatch={goMatch} />
       ) : page === 'shopping' ? (
         <Shopping user={user} household={household} />
       ) : page === 'expenses' ? (
         <Expenses user={user} household={household} />
       ) : page === 'pet' || page === 'homePet' ? (
         <PetPage householdId={hid} pet={pet} />
+      ) : page === 'games' ? (
+        <Games user={user} household={household} matches={matches} openMatch={openMatch} setOpenMatch={setOpenMatch} />
       ) : page === 'trips' ? (
         <Trips user={user} household={household} />
       ) : (

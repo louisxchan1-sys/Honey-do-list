@@ -146,11 +146,12 @@ service cloud.firestore {
       // 聊天室訊息。只可以收回自己嘅（清空內容，唔可以刪），反應每人一個，冇得改字。
       match /messages/{mid} {
         function validNew(m) {
-          return m.keys().hasOnly(['from', 'text', 'taskId', 'unsent', 'reactions', 'createdAt'])
+          return m.keys().hasOnly(['from', 'text', 'taskId', 'matchId', 'unsent', 'reactions', 'createdAt'])
             && m.from == uid()
             && m.text is string && m.text.size() <= 1000
             && (m.taskId == null || (m.taskId is string && m.taskId.size() <= 64))
-            && (m.text.size() > 0 || m.taskId != null)
+            && (!('matchId' in m) || (m.matchId is string && m.matchId.size() <= 64))
+            && (m.text.size() > 0 || m.taskId != null || 'matchId' in m)
             && m.unsent == false
             && m.reactions == {}
             && m.createdAt == request.time;
@@ -174,6 +175,63 @@ service cloud.firestore {
         allow read: if signedIn() && isMember(hid);
         allow create: if signedIn() && isMember(hid) && validNew(request.resource.data);
         allow update: if signedIn() && isMember(hid) && (isReaction() || isUnsend());
+      }
+
+      // 小遊戲對局。只有兩個成員可以開同改；完場（done／void／cancelled）後鎖死，戰績同彩頭待辦唔會再變。
+      // 開局後彩頭、遊戲、賽制都唔改得。逐步合法性由 app（transaction）負責，規則守身份、鎖定同欄位。
+      match /matches/{mid} {
+        function fixedKeys() {
+          return ['kind', 'games', 'mode', 'bestOf', 'players', 'createdBy', 'seed', 'createdAt'];
+        }
+        function validMatch(m) {
+          return m.keys().hasOnly(['kind', 'games', 'mode', 'bestOf', 'players', 'createdBy', 'stake', 'accepted', 'status',
+              'seed', 'round', 'rounds', 'turnAt', 'cancelVotes', 'winner', 'endReason', 'endedAt', 'stakeResult', 'score',
+              'hb', 'live', 'createdAt'])
+            && m.kind in ['versus', 'coop']
+            && m.mode in ['live', 'async']
+            && m.bestOf in [3, 5]
+            && m.games is list && m.games.size() in [1, 3] && m.games.toSet().size() == m.games.size()
+            && (m.kind == 'coop'
+              ? (m.games == ['draw'] && m.stake.kind == 'none' && m.winner == null && m.stakeResult == null)
+              : (m.games.hasOnly(['gomoku', 'connect4', 'cattap', 'memory', 'pinball', 'numrace'])
+                && (m.mode == 'live' || !m.games.hasAny(['cattap', 'pinball']))))
+            && m.status in ['pending', 'active', 'done', 'void', 'cancelled']
+            && m.stake is map && m.stake.kind in ['none', 'text', 'wheel']
+            && m.accepted is list && m.accepted.size() <= 2
+            && (m.winner == null || m.winner == 'draw' || m.winner in m.players);
+        }
+        allow read: if signedIn() && isMember(hid);
+        allow create: if signedIn() && isMember(hid) && validMatch(request.resource.data)
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.players[0] == uid()
+          && request.resource.data.players.toSet() == get(/databases/$(database)/documents/households/$(hid)).data.members.toSet()
+          && request.resource.data.players.size() == 2
+          && request.resource.data.status == 'pending'
+          && request.resource.data.accepted == [uid()]
+          && request.resource.data.winner == null
+          && request.resource.data.createdAt == request.time;
+        allow update: if signedIn() && isMember(hid) && validMatch(request.resource.data)
+          && resource.data.status in ['pending', 'active']
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(fixedKeys())
+          && (resource.data.status == 'pending'
+            ? (request.resource.data.status == 'pending' && request.resource.data.accepted == [uid()]
+              || request.resource.data.status == 'cancelled'
+              || (request.resource.data.status == 'active'
+                && !(uid() in resource.data.accepted)
+                && request.resource.data.stake == resource.data.stake
+                && request.resource.data.accepted == resource.data.accepted.concat([uid()])))
+            : (request.resource.data.status != 'pending'
+              && request.resource.data.stake == resource.data.stake
+              && request.resource.data.accepted == resource.data.accepted));
+      }
+
+      // 你畫我猜自訂詞庫。
+      match /gameWords/{wid} {
+        allow read, delete: if signedIn() && isMember(hid);
+        allow create: if signedIn() && isMember(hid)
+          && request.resource.data.keys().hasOnly(['word', 'createdBy', 'createdAt'])
+          && request.resource.data.word is string && request.resource.data.word.size() >= 1 && request.resource.data.word.size() <= 6
+          && request.resource.data.createdBy == uid() && request.resource.data.createdAt == request.time;
       }
 
       // 已讀同「正喺聊天室」：每人只寫自己嗰份。

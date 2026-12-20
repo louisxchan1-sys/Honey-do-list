@@ -568,3 +568,78 @@ body.typing .tabbar { display: none; }
 .us-menu button:last-child svg { background: var(--bg); stroke: var(--muted); }
 .us-back { display: block; margin: calc(6px + env(safe-area-inset-top, 0px)) 0 0 max(20px, 50% - 260px); min-height: 44px; }
 .us-back + .app, .us-back + .app > .topbar { padding-top: 0; }
+
+/* 雙人小遊戲 */
+.games > :is(.lobby,.game-section,.board-wrap,.scoreline,.arcade,.draw-pick,.opp-live),.app > .game-section { margin-inline:14px }
+.games .sheet { overflow-y:auto }
+.games .lobby-card svg { height:66px }
+.lobby,.stat-cols,.num-choices,.tap-grid,.mem-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+.lobby-card,.game-section,.arcade,.stat-card,.stake-edit,.wheel-edit,.match-row-text,.match-title,.draw-pick { display:flex; flex-direction:column; gap:8px; min-width:0; overflow-wrap:anywhere }
+.lobby-card,.game-section,.arcade { border:1px solid var(--line); border-radius:20px; background:white; padding:14px; box-shadow:0 3px 0 #eee3d5 }
+.lobby-card { position:relative; align-items:center; justify-content:center; gap:4px; padding:10px 6px }
+.lobby-card small,.match-row-text small,.match-title small { color:#70665d; font-size:12px }
+.lobby-card .pill { position:absolute; top:8px; right:6px }
+.lobby-card.alt { background:#ffeedc }
+.lobby-emoji { font-size:40px }
+.lobby-card:last-child { grid-column:1/-1; flex-direction:row; gap:14px }
+.game-section,.arcade,.board-wrap { margin:12px 0 }
+.game-section.center { align-items:center }
+.game-section .row .btn { flex:none }
+.match-row,.scoreline,.guess-slots,.guess-tiles,.turn-note { display:flex; gap:8px; align-items:center; justify-content:center }
+.match-row { width:100%; padding:10px 6px; text-align:left; border-radius:12px }
+.match-row.mine { background:#fff4ea }
+.match-row-text { flex:1; gap:3px }
+.game-art,.match-row .pill { flex:none }
+.match-card { width:100%; white-space:normal }
+.games .topbar { justify-content:flex-start; gap:10px }
+.games .topbar .link:last-child { margin-left:auto }
+.scoreline { padding:12px; border-radius:14px; background:white; font-weight:700; flex-wrap:wrap }
+.scoreline .me,.stat-card.me { background:var(--me-bg) }
+.scoreline .partner,.stat-card.partner { background:var(--partner-bg) }
+.stat-card,.scoreline span { border-radius:12px; padding:8px }
+.stat-big,.result-big { font-size:24px; font-weight:bold }
+.badges { font-size:12px; display:grid; gap:4px }
+.per-game { text-align:center; font-size:13px; border-spacing:0 6px }
+.per-game td:first-child { text-align:left }
+.result,.opp-live,.arcade,.turn-note { text-align:center }
+.cancel-vote { display:block; margin:auto }
+.turn-note,.arcade-head { margin:10px 0; font-weight:600 }
+.turn-note.mine,.arcade-head b { color:var(--brand-ink) }
+.board { display:grid; padding:6px; border-radius:12px; background:#e9bf85; touch-action:manipulation }
+.cell { aspect-ratio:1; display:grid; place-items:center; border:0.5px solid #78512455 }
+.cell:disabled { opacity:1 }
+.board.c4 { background:#a499cf; gap:5px; padding:10px }
+.c4 .cell { border-radius:50%; background:#f8f3eb }
+.stone { display:block; width:85%; aspect-ratio:1; border-radius:50%; background:radial-gradient(circle at 35% 30%,#685448,#302825); box-shadow:0 2px 3px #4327 }
+.stone.b { background:radial-gradient(circle at 35% 30%,white,#eee4d5) }
+.turn-note .stone { width:16px }
+.last .stone { outline:2px solid #ed623e; outline-offset:1px }
+.tap-grid { grid-template-columns:repeat(3,1fr) }
+.mem-grid { grid-template-columns:repeat(4,1fr) }
+.hole,.mem-card { aspect-ratio:1; font-size:30px; border-radius:14px; background:#f7d8c7; touch-action:manipulation; transition:background .16s }
+.hole { background:#f3e8d6; border-radius:50%; font-size:42px; box-shadow:inset 0 5px 0 #dfc7ab }
+.mem-card.up { background:#fff4dd }
+.mem-card.got { background:var(--me-bg) }
+.num-q { font-size:34px; padding:28px 0; font-weight:700 }
+.num-choices .btn { height:68px; font-size:22px; background:#fff1e7 }
+.num-choices .wrong { color:var(--danger); background:#ffd7d7 }
+.draw-pad,.pin { width:100%; max-width:340px; margin:auto; touch-action:none; border:1px solid var(--line); border-radius:14px }
+.guess-slots,.guess-tiles { flex-wrap:wrap; font-size:22px }
+.guess-tiles .chip { font-size:19px; min-width:42px; min-height:42px }
+.confetti { position:fixed; inset:0; z-index:50; pointer-events:none; overflow:hidden }
+.confetti i { position:absolute; top:-18px; width:9px; height:15px; animation:game-fall 2s linear both }
+.art-cat { animation:game-bob 3s ease-in-out infinite alternate }
+.art-bounce { animation:game-bob .45s ease-in-out infinite alternate }
+.lobby-card:nth-child(even) .art-cat { animation-delay:-2s }
+@keyframes game-bob { to { transform:translateY(-3px) } }
+@keyframes game-fall { to { transform:translateY(110vh) rotate(540deg) } }
+@media (prefers-reduced-motion:reduce) { .art-cat,.art-bounce,.confetti i { animation:none } }
+.guess-slots span { width:1.4em; height:1.6em; border-bottom:2px solid var(--brand) }
+.game-wheel { position:relative; width:120px; margin:10px auto 0 }
+.game-wheel::before { content:'▼'; position:absolute; top:-13px; left:50%; transform:translateX(-50%); z-index:1 }
+.game-wheel > div { display:grid; place-items:center; aspect-ratio:1; border:4px solid white; border-radius:50%; box-shadow:0 1px 5px #5432 }
+.game-wheel b { grid-area:1/1 }
+@media (prefers-reduced-motion:no-preference) {
+  .game-wheel .spin { animation:game-spin 1.5s ease-out }
+  @keyframes game-spin { from { transform:rotate(-1080deg) } }
+}
