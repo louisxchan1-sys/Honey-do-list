@@ -14,7 +14,8 @@ import { Expenses } from './components/Expenses'
 import { Albums } from './components/Albums'
 import { Calendar } from './components/Calendar'
 import { Trips } from './components/Trips'
-import { TabBar, type Page } from './components/TabBar'
+import { Us } from './components/Us'
+import { TabBar, US_PAGES, type Page, type Tab } from './components/TabBar'
 import { PetPage } from './components/Pet'
 
 function Splash() {
@@ -63,12 +64,12 @@ function SignedIn({ user }: { user: User }) {
   return <Pages user={user} household={household} />
 }
 
-const PAGES: Page[] = ['tasks', 'calendar', 'chat', 'shopping', 'expenses', 'trips', 'albums', 'pet']
+const PAGES: Page[] = ['tasks', 'calendar', 'chat', 'expenses', 'us', ...US_PAGES]
 const startParam = (name: string) => new URLSearchParams(location.search).get(name)
 const startPage = (): Page => PAGES.find((p) => p === startParam('page')) ?? 'tasks'
 
 function Pages({ user, household }: { user: User; household: Household }) {
-  const [page, setPage] = useState<Page>(startPage)
+  const [page, setPage] = useState<Page | 'homePet'>(startPage)
   /** Google 日曆連接完返嚟帶住嘅 ?gcal=…（只讀一次，之後網址會清走）。 */
   const [gcal] = useState(() => startParam('gcal'))
   const hid = household.id
@@ -92,12 +93,21 @@ function Pages({ user, household }: { user: User; household: Household }) {
     if (location.search) history.replaceState(null, '', location.pathname)
   }, [])
 
+  const tab: Tab = page === 'homePet' ? 'tasks' :
+    page === 'tasks' || page === 'calendar' || page === 'chat' || page === 'expenses' ? page : 'us'
   const unread = page === 'chat' ? 0 : unreadCount(messages, user.uid, reads[user.uid])
 
   return (
     <>
-      {page === 'tasks' ? (
-        <Home user={user} household={household} tasks={tasks} openTask={openTask} onOpened={() => setOpenTask(null)} pet={pet} onOpenPet={() => setPage('pet')}
+      {page !== tab && (
+        <button className="link tap us-back" onClick={() => setPage(tab)}>
+          ‹ 返回{page === 'homePet' ? '首頁' : '我們'}
+        </button>
+      )}
+      {page === 'us' ? (
+        <Us household={household} myUid={user.uid} onOpen={setPage} />
+      ) : page === 'tasks' ? (
+        <Home user={user} household={household} tasks={tasks} openTask={openTask} onOpened={() => setOpenTask(null)} pet={pet} onOpenPet={() => setPage('homePet')}
           onMention={(id) => { setMention(id); setPage('chat') }} />
       ) : page === 'calendar' ? (
         <Calendar user={user} household={household} tasks={tasks} gcal={gcal} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }} />
@@ -108,14 +118,14 @@ function Pages({ user, household }: { user: User; household: Household }) {
         <Shopping user={user} household={household} />
       ) : page === 'expenses' ? (
         <Expenses user={user} household={household} />
-      ) : page === 'pet' ? (
+      ) : page === 'pet' || page === 'homePet' ? (
         <PetPage householdId={hid} pet={pet} />
       ) : page === 'trips' ? (
         <Trips user={user} household={household} />
       ) : (
         <Albums user={user} household={household} />
       )}
-      <TabBar page={page} onChange={setPage} unread={unread} />
+      <TabBar page={tab} onChange={setPage} unread={unread} />
     </>
   )
 }

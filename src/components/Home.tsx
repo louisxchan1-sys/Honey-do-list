@@ -224,6 +224,7 @@ export function Home({ user, household, tasks, openTask, onOpened, onMention, pe
 
       <div className="section-head general">
         <h3>一般任務</h3>
+        <button className="link tap" onClick={() => { haptic('tap'); setEditing('new') }} aria-label="新增事項">＋ 新增事項</button>
       </div>
       <nav className="tabs">
         <button className={tab === 'open' ? 'on' : ''} onClick={() => { haptic('tap'); setTab('open') }}>未完成</button>
@@ -247,7 +248,7 @@ export function Home({ user, household, tasks, openTask, onOpened, onMention, pe
         ) : visible.length === 0 ? (
           <div className="empty">
             <p>{tab === 'open' ? '這裏沒有要做的事。' : '還未有完成的事項。'}</p>
-            {tab === 'open' && <p className="muted small">按右下角「＋」新增。</p>}
+            {tab === 'open' && <p className="muted small">按上方「＋ 新增事項」。</p>}
           </div>
         ) : tab === 'open' ? (
           groupOpen(visible).map((g) => (
@@ -260,8 +261,6 @@ export function Home({ user, household, tasks, openTask, onOpened, onMention, pe
           <ul>{doneSorted.map(item)}</ul>
         )}
       </main>
-
-      <button className="fab" onClick={() => { haptic('tap'); setEditing('new') }} aria-label="新增事項">＋</button>
 
       {editing && (
         <TaskSheet household={household} myUid={me} task={editing === 'new' ? null : editing}
