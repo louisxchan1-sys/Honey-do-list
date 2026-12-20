@@ -66,6 +66,24 @@ service cloud.firestore {
         allow create, update: if signedIn() && isMember(hid) && validAlbum(request.resource.data);
       }
 
+      // 支出（記帳）：兩人共用一本，金額以「仙」為單位嘅正整數。
+      match /expenses/{expenseId} {
+        function validExpense(e) {
+          return e.keys().hasOnly(['amount', 'category', 'note', 'date', 'createdBy', 'createdAt'])
+            && e.amount is int && e.amount > 0 && e.amount <= 99999999
+            && e.category in ['food', 'transport', 'daily', 'home', 'fun', 'other']
+            && e.note is string && e.note.size() <= 100
+            && e.date is string && e.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+            && e.createdBy is string;
+        }
+        allow read, delete: if signedIn() && isMember(hid);
+        allow create: if signedIn() && isMember(hid) && validExpense(request.resource.data)
+          && request.resource.data.createdBy == uid() && request.resource.data.createdAt == request.time;
+        allow update: if signedIn() && isMember(hid) && validExpense(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt;
+      }
+
       // 聊天室訊息。只可以收回自己嘅（清空內容，唔可以刪），反應每人一個，冇得改字。
       match /messages/{mid} {
         function validNew(m) {
