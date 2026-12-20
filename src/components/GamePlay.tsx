@@ -1,6 +1,6 @@
 // 各款對戰遊戲嘅畫面。規則喺 lib/games.ts；呢度只負責玩同交結果。
 import { useEffect, useRef, useState } from 'react'
-import { BOARD, CATTAP_MS, MOVE_MS, catTapPlan, memoryDeck, numRace, type Round } from '../lib/games'
+import { BOARD, CATTAP_MS, MOVE_MS, catTapPlan, memoryDeck, numRace, rng, type Round } from '../lib/games'
 import { sfx } from '../lib/sfx'
 
 import { useNow } from '../lib/gamesDb'
@@ -161,6 +161,7 @@ export function Pinball({ seed, onDone, onLive }: PlayProps) {
     const W = el.width, H = el.height
     let s = seed >>> 0
     const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296)
+    const direction = rng(seed)
     const fish = () => ({ x: 30 + rand() * (W - 60), y: 40 + rand() * (H * 0.4) })
     let target = fish()
     let ball = { x: W / 2, y: H * 0.6, vx: 2.4, vy: -3.2 }
@@ -182,7 +183,7 @@ export function Pinball({ seed, onDone, onLive }: PlayProps) {
       }
       if (ball.y > H + 10) {
         lives--; sfx('bad')
-        ball = { x: W / 2, y: H * 0.5, vx: rand() > 0.5 ? 2.4 : -2.4, vy: -3.2 }
+        ball = { x: W / 2, y: H * 0.5, vx: direction() > 0.5 ? 2.4 : -2.4, vy: -3.2 }
       }
     }
     // 固定物理步長，60 Hz 和 120 Hz 裝置速度一致。

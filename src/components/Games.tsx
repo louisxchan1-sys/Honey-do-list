@@ -213,7 +213,9 @@ function MatchView({ m, me, household, onClose, onRematch, creating, setCreating
   const names = household.memberNames
   const opp = other(m, me)
   const r = current(m)
-  const run = (change: (x: Match) => ReturnType<typeof accept>) => fire(act(hid, m.id, me, x => expire(x, Date.now()) ?? (x.round === m.round ? change(x) : null)))
+  const run = (change: (x: Match) => ReturnType<typeof accept>, onError?: () => void) =>
+    act(hid, m.id, me, x => expire(x, Date.now()) ?? (x.round === m.round ? change(x) : null))
+      .catch(e => { console.error(e); onError?.() })
   const [editing, setEditing] = useState<Stake | null>(null)
   const [party, setParty] = useState(false)
   const ended = m.status !== 'pending' && m.status !== 'active'
@@ -332,12 +334,16 @@ function MatchView({ m, me, household, onClose, onRematch, creating, setCreating
 
 function RoundView({ m, r, me, names, hid, run }: {
   m: LiveMatch; r: NonNullable<ReturnType<typeof current>>; me: string; names: Record<string, string>; hid: string
-  run: (change: (x: Match) => ReturnType<typeof accept>) => void
+  run: (change: (x: Match) => ReturnType<typeof accept>, onError?: () => void) => void
 }) {
   const opp = other(m, me)
   const seed = m.seed + m.round
-  const [playing, setPlaying] = useState(false)
-  const done = (score: number) => { setPlaying(false); run((x) => submitScore(x, me, score, Date.now())) }
+  const [phase, setPhase] = useState<'ready' | 'playing' | 'sending' | number>('ready')
+  const done = (score: number) => {
+    // 等對局快照確認交分，避免同一局再次顯示「開始」。
+    setPhase('sending')
+    run(x => submitScore(x, me, score, Date.now()), () => setPhase(score))
+  }
   const onLive = m.mode === 'live' ? (s: number) => fire(pushScore(hid, m.id, me, m.round, s)) : undefined
 
   if (m.kind === 'coop') return <DrawGuess m={m} r={r} me={me} seed={seed} hid={hid} names={names}
@@ -359,7 +365,7 @@ function RoundView({ m, r, me, names, hid, run }: {
     onMove={(cell) => run((x) => move(x, me, cell, Date.now()))} />
 
   const oppLive = m.live?.[opp]
-  const oppScore = oppLive?.r === m.round ? oppLive.s : null
+  const oppScore = r.scores[opp] ?? (oppLive?.r === m.round ? oppLive.s : null)
   if (me in r.scores) {
     return (
       <section className="game-section center">
@@ -368,13 +374,24 @@ function RoundView({ m, r, me, names, hid, run }: {
       </section>
     )
   }
-  if (!playing) {
+  if (phase === 'sending') return <p className="muted center" role="status">交分中…</p>
+  if (typeof phase === 'number') return (
+    <section className="game-section center">
+      <p role="alert">未能交分，成績為 {fmtScore(r.game, phase)}</p>
+      <button className="btn primary" onClick={() => done(phase)}>重新交分</button>
+    </section>
+  )
+  if (phase === 'ready') {
     return (
       <section className="game-section center">
         <GameArt game={r.game} size={96} />
         <p><b>{GAMES[r.game].name}</b>：{GAMES[r.game].blurb}</p>
         <p className="muted small">兩人同一題，各自玩{GAMES[r.game].better === 'low' ? '，用時少者勝' : '，分高者勝'}。</p>
-        <button className="btn primary" onClick={() => { sfx('tap'); setPlaying(true) }}>開始</button>
+        <button className="btn primary" onClick={() => {
+          sfx('tap')
+          if (r.game === 'pinball' || r.game === 'cattap') onLive?.(0)
+          setPhase('playing')
+        }}>開始</button>
       </section>
     )
   }
