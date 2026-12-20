@@ -1,10 +1,10 @@
 export const CATEGORIES = [
-  { id: 'food', label: '飲食' },
-  { id: 'transport', label: '交通' },
-  { id: 'daily', label: '日用品' },
-  { id: 'home', label: '家居' },
-  { id: 'fun', label: '娛樂' },
-  { id: 'other', label: '其他' },
+  { id: 'food', label: '飲食', color: '#e2725b', icon: '🍜' },
+  { id: 'transport', label: '交通', color: '#5b8bc9', icon: '🚌' },
+  { id: 'daily', label: '日用品', color: '#5f9471', icon: '🧴' },
+  { id: 'home', label: '家居', color: '#d4a03a', icon: '🏠' },
+  { id: 'fun', label: '娛樂', color: '#8a6bb8', icon: '🎬' },
+  { id: 'other', label: '其他', color: '#8a8178', icon: '📦' },
 ] as const
 
 export type Category = (typeof CATEGORIES)[number]['id']
@@ -60,4 +60,25 @@ export function monthRange(ym: string): [string, string] {
   const [y, m] = ym.split('-').map(Number)
   const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
   return [`${ym}-01`, `${next}-01`]
+}
+
+export const categoryOf = (id: Category) => CATEGORIES.find((c) => c.id === id)!
+
+/** 甜甜圈每段：佔比（整數 %，總和 100）、弧長同起點，按 byCategory 次序。 */
+export function donutSegments(cats: { category: Category; total: number }[], circumference: number) {
+  const sum = monthTotal(cats.map((c) => ({ amount: c.total })))
+  if (sum === 0) return []
+  const exact = cats.map((c) => (c.total / sum) * 100)
+  const pcts = exact.map(Math.floor)
+  // 最大餘數法，令百分比加埋啱啱 100
+  const order = exact.map((x, i) => [x - pcts[i], i] as const).sort((a, b) => b[0] - a[0])
+  const missing = 100 - pcts.reduce((a, b) => a + b, 0)
+  for (let k = 0; k < missing; k++) pcts[order[k][1]]++
+  let offset = 0
+  return cats.map((c, i) => {
+    const length = (c.total / sum) * circumference
+    const seg = { category: c.category, pct: pcts[i], length, offset }
+    offset += length
+    return seg
+  })
 }

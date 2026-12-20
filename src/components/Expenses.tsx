@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { User } from 'firebase/auth'
-import { byCategory, categoryLabel, formatHKD, monthTotal, type Expense, type ExpenseInput } from '../lib/expenses'
+import { byCategory, categoryLabel, categoryOf, formatHKD, monthTotal, type Expense, type ExpenseInput } from '../lib/expenses'
 import { addExpense, deleteExpense, updateExpense, useExpenses } from '../lib/expensesDb'
 import { dateLabel, shiftMonth } from '../lib/calendar'
 import { todayISO } from '../lib/dates'
 import type { Household } from '../lib/types'
 import { ExpenseSheet } from './ExpenseSheet'
+import { ExpenseDonut } from './ExpenseDonut'
+import { SwipeRow } from './SwipeRow'
 
 type Editing = { kind: 'new' } | { kind: 'edit'; expense: Expense } | null
 
@@ -16,6 +18,7 @@ export function Expenses({ user, household }: { user: User; household: Household
   const [month, setMonth] = useState(() => todayISO().slice(0, 7))
   const items = useExpenses(hid, month)
   const [editing, setEditing] = useState<Editing>(null)
+  const [swiped, setSwiped] = useState<string | null>(null)
 
   function save(input: ExpenseInput) {
     if (editing?.kind === 'edit') fire(updateExpense(hid, editing.expense.id, input))
@@ -41,15 +44,18 @@ export function Expenses({ user, household }: { user: User; household: Household
         </div>
         {items && (
           <div className="exp-summary">
-            <div className="exp-total"><span>總支出</span><b>{formatHKD(monthTotal(items))}</b></div>
+            <ExpenseDonut cats={byCategory(items)} total={monthTotal(items)} />
             {byCategory(items).map((c) => (
-              <div key={c.category} className="exp-cat"><span>{c.label}</span><span>{formatHKD(c.total)}</span></div>
+              <div key={c.category} className="exp-cat">
+                <span><i className="exp-dot" style={{ background: categoryOf(c.category).color }} />{c.label}</span>
+                <span>{formatHKD(c.total)}</span>
+              </div>
             ))}
           </div>
         )}
       </section>
 
-      <main className="list">
+      <main className="list exp-list">
         {items === null ? (
           <p className="muted center">載入中…</p>
         ) : items.length === 0 ? (
@@ -57,13 +63,17 @@ export function Expenses({ user, household }: { user: User; household: Household
         ) : (
           <ul>
             {items.map((e) => (
-              <li key={e.id} className="task">
-                <button className="task-body tap" onClick={() => setEditing({ kind: 'edit', expense: e })}>
-                  <span className="exp-row"><span className="task-title">{categoryLabel(e.category)}</span><b>{formatHKD(e.amount)}</b></span>
-                  {e.note && <span className="task-note">{e.note}</span>}
-                  <span className="due">{dateLabel(e.date)}</span>
-                </button>
-              </li>
+              <SwipeRow key={e.id} open={swiped === e.id} onOpenChange={(o) => setSwiped(o ? e.id : null)}
+                onDelete={() => { fire(deleteExpense(hid, e.id)); setSwiped(null) }}>
+                <div className="task">
+                  <span className="exp-icon" style={{ background: categoryOf(e.category).color + '2e' }} aria-hidden="true">{categoryOf(e.category).icon}</span>
+                  <button className="task-body tap" onClick={() => setEditing({ kind: 'edit', expense: e })}>
+                    <span className="exp-row"><span className="task-title">{categoryLabel(e.category)}</span><b>{formatHKD(e.amount)}</b></span>
+                    {e.note && <span className="task-note">{e.note}</span>}
+                    <span className="due">{dateLabel(e.date)}</span>
+                  </button>
+                </div>
+              </SwipeRow>
             ))}
           </ul>
         )}

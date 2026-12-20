@@ -199,10 +199,23 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 
 /* ---------- Expenses ---------- */
 .exp-summary { padding: 4px 8px 0; display: flex; flex-direction: column; gap: 6px; }
-.exp-total { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; }
-.exp-total b { font-size: 22px; }
 .exp-cat { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
 .exp-row { display: flex; justify-content: space-between; gap: 12px; }
+.exp-cat > span:first-child { display: flex; align-items: center; gap: 8px; }
+.exp-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.exp-donut { position: relative; width: 176px; margin: 4px auto 10px; }
+.exp-donut svg { display: block; width: 100%; transform: rotate(-90deg); }
+.exp-donut circle { fill: none; stroke-width: 16; }
+.exp-donut-empty { stroke: var(--line); }
+.exp-donut figcaption { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.exp-donut figcaption b { font-size: 22px; }
+.exp-list { margin-top: 12px; }
+.exp-icon { width: 40px; height: 40px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 20px; }
+.swipe-row { position: relative; margin-bottom: 8px; border-radius: var(--radius); overflow: hidden; }
+.swipe-row .task { margin-bottom: 0; align-items: center; }
+.swipe-delete { position: absolute; top: 0; right: 0; bottom: 0; width: 84px; background: var(--danger); color: #fff; font-weight: 700; }
+.swipe-front { position: relative; touch-action: pan-y; user-select: none; }
+.swipe-front.settle { transition: transform 0.2s ease; }
 
 /* ---------- Albums ---------- */
 .icon-btn.add { font-size: 28px; color: var(--brand-ink); }
