@@ -60,6 +60,26 @@ test('rejects invalid petId, name longer than 20 chars, non-string name, and ext
   await assertFails(updateDoc(ref('b'), { extra: true }))
 })
 
+test('members can set valid lastSnackAt and lastPetAt while staying compatible with legacy docs', async () => {
+  await assertSucceeds(setDoc(ref('a'), basePet()))
+  await assertSucceeds(updateDoc(ref('b'), { lastSnackAt: 1700000100000, fullness: 100 }))
+  await assertSucceeds(updateDoc(ref('a'), { lastPetAt: 1700000200000, mood: 100 }))
+  await assertSucceeds(setDoc(ref('b'), basePet({ lastSnackAt: 1700000300000, lastPetAt: 1700000400000 })))
+})
+
+test('rejects non-number lastSnackAt and lastPetAt', async () => {
+  await assertFails(setDoc(ref('a'), basePet({ lastSnackAt: '1700000000000' })))
+  await assertFails(setDoc(ref('a'), basePet({ lastSnackAt: null })))
+  await assertFails(setDoc(ref('a'), basePet({ lastSnackAt: true })))
+  await assertFails(setDoc(ref('a'), basePet({ lastPetAt: '1700000000000' })))
+  await assertFails(setDoc(ref('a'), basePet({ lastPetAt: null })))
+  await assertFails(setDoc(ref('a'), basePet({ lastPetAt: false })))
+
+  await assertSucceeds(setDoc(ref('a'), basePet()))
+  await assertFails(updateDoc(ref('b'), { lastSnackAt: 'now' }))
+  await assertFails(updateDoc(ref('b'), { lastPetAt: null }))
+})
+
 test('restricts doc id to state, blocks non-members, unauthenticated users, and delete', async () => {
   await assertFails(setDoc(ref('a', 'other'), basePet()))
   await assertSucceeds(setDoc(ref('a'), basePet()))

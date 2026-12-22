@@ -19,7 +19,17 @@ import {
 import { auth, db } from './firebase'
 import { nextDue } from './repeat'
 import { todayISO } from './dates'
-import { feed, newPet, normalizePetName, type Outfit, type PetDoc, type PetId } from './pet'
+import {
+  feed,
+  newPet,
+  normalizePetName,
+  tryFeedSnack,
+  tryPatPet,
+  type FeedSource,
+  type Outfit,
+  type PetDoc,
+  type PetId,
+} from './pet'
 import type { Household, Task, TaskInput } from './types'
 
 /* ---------- Hooks ---------- */
@@ -136,12 +146,35 @@ export async function setPetName(hid: string, rawName: string) {
   await (snap.exists() ? updateDoc(petRef(hid), { name }) : setDoc(petRef(hid), { ...newPet(Date.now()), name }))
 }
 
-/** 完成任務餵一餐。讀唔到（離線又冇快取）就唔餵，免得用新寵物蓋咗舊嗰隻。 */
-// shortcut: read-then-write, so two ticks in the same instant can lose one feed; use a transaction if that ever matters.
-async function feedPet(hid: string) {
-  const snap = await getDoc(petRef(hid))
-  const now = Date.now()
-  await setDoc(petRef(hid), feed(snap.exists() ? (snap.data() as PetDoc) : newPet(now), now))
+/**
+ * 餵食／互動入口（支援任務、購物、記帳、小遊戲、免費餵小食與摸摸頭）。
+ * 讀寫失敗靜默攔截，絕不阻塞主流程；小食與摸摸頭於冷卻期內安全忽略不寫入。
+ */
+export async function feedPet(hid: string, source: FeedSource = 'task'): Promise<boolean> {
+  if (!db) return false
+  try {
+    const snap = await getDoc(petRef(hid))
+    const now = Date.now()
+    const current = snap.exists() ? (snap.data() as PetDoc) : newPet(now)
+    const next =
+      source === 'snack' ? tryFeedSnack(current, now)
+      : source === 'pat' ? tryPatPet(current, now)
+      : feed(current, now, source)
+    if (!next) return false
+    await setDoc(petRef(hid), next)
+    return true
+  } catch (e) {
+    console.warn('pet feed failed', e)
+    return false
+  }
+}
+
+export function feedSnack(hid: string): Promise<boolean> {
+  return feedPet(hid, 'snack')
+}
+
+export function patPet(hid: string): Promise<boolean> {
+  return feedPet(hid, 'pat')
 }
 
 /* ---------- Household ---------- */
@@ -238,7 +271,7 @@ export async function toggleTask(hid: string, task: Task, uid: string, next?: Ta
   }
   if (done) {
     // Separate write: a pet problem must never stop the task from ticking.
-    feedPet(hid).catch((e) => console.warn('pet feed failed', e))
+    void feedPet(hid, 'task')
     if (task.repeat) {
       const ref = doc(tasksCol(hid))
       batch.set(ref, {
