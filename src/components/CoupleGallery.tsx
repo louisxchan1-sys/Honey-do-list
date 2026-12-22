@@ -1,5 +1,6 @@
 // 雙人畫廊（Couple Gallery）與高速筆觸回放播放器（支援 1× / 2× / 4× 重播、收藏檢視與刪除）。
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CANVAS_SIZE, drawTotalDurationMs, parseDrawPayload, type GalleryItem } from '../lib/draw'
 import { renderDrawOps } from '../lib/drawCanvas'
 import { DIFFICULTY_LABEL } from '../lib/games'
@@ -135,34 +136,72 @@ export function CoupleGalleryModal({
     }
   }
 
-  return (
+  return createPortal(
     <div className="sheet-backdrop gallery-backdrop" onClick={onClose}>
       <div className="sheet gallery-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="雙人畫廊">
-        <div className="sheet-handle" />
-        <div className="gallery-head">
-          <h2>🖼️ 雙人畫廊</h2>
-          <span className="hl-chip">{items.length} 幅收藏</span>
-          <button type="button" className="link tap gallery-close" onClick={onClose}>關閉</button>
+        <div className="sheet-sticky-head">
+          <div className="sheet-handle" />
+          <div className="gallery-head">
+            <h2>🖼️ 雙人畫廊</h2>
+            <span className="hl-chip">{items.length} 幅收藏</span>
+            <button type="button" className="link tap gallery-close" onClick={onClose}>關閉</button>
+          </div>
         </div>
 
-        {selected ? (
-          <div className="gallery-detail">
-            <div className="gallery-detail-top">
-              <button type="button" className="link tap" onClick={() => { setSelectedId(null); setConfirmDelete(false) }}>
-                ‹ 返回畫廊
-              </button>
-              <b className="gallery-detail-word">「{selected.word}」</b>
-              <span className={`diff-badge diff-${selected.difficulty}`}>{DIFFICULTY_LABEL[selected.difficulty]}</span>
+        <div className={`sheet-scroll-body ${selected ? '' : 'gallery-scroll-pad'}`}>
+          {selected ? (
+            <div className="gallery-detail">
+              <div className="gallery-detail-top">
+                <button type="button" className="link tap" onClick={() => { setSelectedId(null); setConfirmDelete(false) }}>
+                  ‹ 返回畫廊
+                </button>
+                <b className="gallery-detail-word">「{selected.word}」</b>
+                <span className={`diff-badge diff-${selected.difficulty}`}>{DIFFICULTY_LABEL[selected.difficulty]}</span>
+              </div>
+
+              <DrawReplayCanvas key={selected.id} opsJson={selected.opsJson} defaultSpeed={2} autoPlay />
+
+              <div className="gallery-meta-chips">
+                <span className="hl-chip">🎨 畫家：{names[selected.drawer] ?? '對方'}</span>
+                <span className="hl-chip">{selected.guessedCorrect ? '✨ 默契猜中' : '🐾 趣味留念'}</span>
+                {selected.createdAt?.toMillis && <span className="hl-chip">📅 {fmtDate(selected.createdAt.toMillis())}</span>}
+              </div>
             </div>
-
-            <DrawReplayCanvas key={selected.id} opsJson={selected.opsJson} defaultSpeed={2} autoPlay />
-
-            <div className="gallery-meta-chips">
-              <span className="hl-chip">🎨 畫家：{names[selected.drawer] ?? '對方'}</span>
-              <span className="hl-chip">{selected.guessedCorrect ? '✨ 默契猜中' : '🐾 趣味留念'}</span>
-              {selected.createdAt?.toMillis && <span className="hl-chip">📅 {fmtDate(selected.createdAt.toMillis())}</span>}
+          ) : items.length === 0 ? (
+            <div className="gallery-empty">
+              <span aria-hidden="true">🎨</span>
+              <p>畫完「你畫我猜」後，一鍵收藏作品即可於此重溫與高速回放筆觸。</p>
             </div>
+          ) : (
+            <div className="gallery-grid">
+              {items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="gallery-card tap"
+                  onClick={() => { sfx('tap'); setSelectedId(item.id); setConfirmDelete(false) }}
+                >
+                  <div className="gallery-thumb-wrap">
+                    {item.thumb ? (
+                      <img src={item.thumb} alt={item.word} className="gallery-thumb" />
+                    ) : (
+                      <span className="gallery-thumb-fallback">🎨</span>
+                    )}
+                    <span className={`diff-badge diff-${item.difficulty}`}>{DIFFICULTY_LABEL[item.difficulty]}</span>
+                  </div>
+                  <b className="gallery-word">{item.word}</b>
+                  <small className="gallery-meta">
+                    {names[item.drawer] ?? '畫家'}
+                    {item.createdAt?.toMillis ? ` · ${fmtDate(item.createdAt.toMillis())}` : ''}
+                  </small>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
+        {selected && (
+          <div className="sheet-sticky-foot">
             <div className="sheet-actions">
               {confirmDelete ? (
                 <>
@@ -174,38 +213,9 @@ export function CoupleGalleryModal({
               )}
             </div>
           </div>
-        ) : items.length === 0 ? (
-          <div className="gallery-empty">
-            <span aria-hidden="true">🎨</span>
-            <p>畫完「你畫我猜」後，一鍵收藏作品即可於此重溫與高速回放筆觸。</p>
-          </div>
-        ) : (
-          <div className="gallery-grid">
-            {items.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="gallery-card tap"
-                onClick={() => { sfx('tap'); setSelectedId(item.id); setConfirmDelete(false) }}
-              >
-                <div className="gallery-thumb-wrap">
-                  {item.thumb ? (
-                    <img src={item.thumb} alt={item.word} className="gallery-thumb" />
-                  ) : (
-                    <span className="gallery-thumb-fallback">🎨</span>
-                  )}
-                  <span className={`diff-badge diff-${item.difficulty}`}>{DIFFICULTY_LABEL[item.difficulty]}</span>
-                </div>
-                <b className="gallery-word">{item.word}</b>
-                <small className="gallery-meta">
-                  {names[item.drawer] ?? '畫家'}
-                  {item.createdAt?.toMillis ? ` · ${fmtDate(item.createdAt.toMillis())}` : ''}
-                </small>
-              </button>
-            ))}
-          </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

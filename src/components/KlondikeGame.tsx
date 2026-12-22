@@ -607,6 +607,7 @@ export function KlondikeGame({
                 }}
                 aria-label={`收牌位 ${fIdx + 1}`}
               >
+                <span className="kl-ratio-spacer" aria-hidden="true" />
                 <span className="kl-ace-mark" aria-hidden="true">A</span>
                 {underCard !== null && (
                   <div className="kl-card kl-card-abs">
@@ -661,6 +662,7 @@ export function KlondikeGame({
             }}
             aria-label={board.stock.length > 0 ? `抽牌（剩餘 ${board.stock.length} 張）` : '重整抽牌堆'}
           >
+            <span className="kl-ratio-spacer" aria-hidden="true" />
             {board.stock.length > 0 ? (
               <>
                 <div className="kl-card kl-card-abs">
@@ -715,7 +717,10 @@ export function KlondikeGame({
                 }}
                 aria-label={`第 ${colIdx + 1} 列`}
               >
-                <div className="kl-col-empty" aria-hidden="true">K</div>
+                <div className="kl-col-empty" aria-hidden="true">
+                  <span className="kl-ratio-spacer" />
+                  <span className="kl-empty-mark">K</span>
+                </div>
                 {col.map((card, cardIdx) => {
                   const isFaceUp = cardIdx >= faceUpStart
                   const isLast = cardIdx === col.length - 1
@@ -744,6 +749,7 @@ export function KlondikeGame({
                       data-col={colIdx}
                       data-idx={cardIdx}
                     >
+                      <span className="kl-ratio-spacer" aria-hidden="true" />
                       {isFaceUp ? <KlondikeCardFace card={card} /> : <KlondikeCardBack theme={shell.theme} />}
                     </div>
                   )

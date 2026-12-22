@@ -1,5 +1,6 @@
 // 小遊戲 2.0 共用殼層：外觀主題切換列、首次可跳過互動教學、俐落對戰倒數演出與結算亮點卡片。
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { GAME_THEMES, GAME_TUTORIALS, type RefinedGameId } from '../lib/arcadePrefs'
 import { DIFFICULTY_LABEL, GAMES, formatLabel, matchDifficulty, type Difficulty, type Match } from '../lib/games'
 import { formatKlondikeTime } from '../lib/klondike'
@@ -62,32 +63,39 @@ export function TutorialModal({
   onClose: () => void
 }) {
   const steps = GAME_TUTORIALS[game]
-  return (
+  return createPortal(
     <div className="sheet-backdrop tut-backdrop" onClick={onClose}>
       <div className="sheet tut-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`${GAMES[game].name}教學`}>
-        <div className="sheet-handle" />
-        <div className="tut-head">
-          <GameArt game={game} size={56} />
-          <div>
-            <h2>{GAMES[game].name}</h2>
-            <span className={`diff-badge diff-${difficulty}`}>{DIFFICULTY_LABEL[difficulty]}難度</span>
+        <div className="sheet-sticky-head">
+          <div className="sheet-handle" />
+          <div className="tut-head">
+            <GameArt game={game} size={52} />
+            <div>
+              <h2>{GAMES[game].name}</h2>
+              <span className={`diff-badge diff-${difficulty}`}>{DIFFICULTY_LABEL[difficulty]}難度</span>
+            </div>
+            <button type="button" className="link tap tut-skip" onClick={onClose}>跳過教學</button>
           </div>
-          <button type="button" className="link tap tut-skip" onClick={onClose}>跳過教學</button>
         </div>
-        <ol className="tut-steps">
-          {steps.map((s, i) => (
-            <li key={i} className="tut-step">
-              <span className="tut-icon" aria-hidden="true">{s.icon}</span>
-              <div>
-                <b>{s.title}</b>
-                <p>{s.desc}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-        <button type="button" className="btn primary" onClick={onClose}>知道了，開玩！</button>
+        <div className="sheet-scroll-body">
+          <ol className="tut-steps">
+            {steps.map((s, i) => (
+              <li key={i} className="tut-step">
+                <span className="tut-icon" aria-hidden="true">{s.icon}</span>
+                <div>
+                  <b>{s.title}</b>
+                  <p>{s.desc}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div className="sheet-sticky-foot">
+          <button type="button" className="btn primary tut-confirm" onClick={onClose}>知道了，開玩！</button>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -116,7 +124,7 @@ export function MatchIntroOverlay({
     return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); clearTimeout(t4) }
   }, [onDone])
 
-  return (
+  return createPortal(
     <div className="intro-overlay" onClick={onDone} role="status" aria-live="polite">
       <div className="intro-card">
         <div className="intro-vs">
@@ -130,7 +138,8 @@ export function MatchIntroOverlay({
         </div>
         <div className={`intro-num ${step === 0 ? 'go' : ''}`}>{step === 0 ? '開始！' : step}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

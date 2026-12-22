@@ -150,7 +150,7 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 /* ---------- Bottom sheet ---------- */
 .sheet-backdrop {
   position: fixed; inset: 0; background: rgb(30 20 10 / 0.35); display: flex; align-items: flex-end;
-  justify-content: center; z-index: 10; animation: fade 0.15s; overscroll-behavior: none;
+  justify-content: center; z-index: 30; animation: fade 0.15s; overscroll-behavior: none;
 }
 .sheet {
   width: 100%; max-width: 560px; max-height: 92dvh; overflow-y: auto; background: var(--bg);
