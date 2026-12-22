@@ -53,13 +53,15 @@ service cloud.firestore {
       // 全家共用嘅寵物，只得一份 'state'。
       match /pet/{petId} {
         function validPet(p) {
-          return p.keys().hasOnly(['fullness', 'mood', 'lastFedAt', 'outfit', 'sick', 'healTasks'])
+          return p.keys().hasOnly(['fullness', 'mood', 'lastFedAt', 'outfit', 'sick', 'healTasks', 'petId', 'name'])
             && p.fullness is number && p.fullness >= 0 && p.fullness <= 100
             && p.mood is number && p.mood >= 0 && p.mood <= 100
             && p.lastFedAt is number
             && p.outfit in ['base', 'a', 'b']
             && p.sick is bool
-            && p.healTasks is int && p.healTasks >= 0 && p.healTasks < 3;
+            && p.healTasks is int && p.healTasks >= 0 && p.healTasks < 3
+            && (!('petId' in p) || p.petId in ['cat_01', 'tabby_01'])
+            && (!('name' in p) || (p.name is string && p.name.size() <= 20));
         }
         allow read: if signedIn() && isMember(hid);
         allow create, update: if signedIn() && isMember(hid) && petId == 'state' && validPet(request.resource.data);

@@ -1,10 +1,21 @@
 import { useState } from 'react'
+import { DEFAULT_PET_NAME } from '../lib/pet'
 import type { Household } from '../lib/types'
 import { SettingsSheet } from './SettingsSheet'
 import type { Page } from './TabBar'
 import { TogetherCard } from './Together'
 
-export function Us({ household, myUid, onOpen }: { household: Household; myUid: string; onOpen: (page: Page) => void }) {
+export function Us({
+  household,
+  myUid,
+  petName = DEFAULT_PET_NAME,
+  onOpen,
+}: {
+  household: Household
+  myUid: string
+  petName?: string
+  onOpen: (page: Page) => void
+}) {
   const [settings, setSettings] = useState(false)
   return (
     <div className="app">
@@ -25,7 +36,7 @@ export function Us({ household, myUid, onOpen }: { household: Household; myUid: 
         </button>
         <button className="tap" onClick={() => onOpen('pet')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20c0-4 3-7 7-7s7 3 7 7Z" /><path d="M7 13 6 5l4 3h4l4-3-1 8" /></svg>
-          寵物
+          {petName}
         </button>
         <button className="tap" onClick={() => onOpen('games')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="5" /><path d="M7 10.5v4M5 12.5h4" /><circle cx="15.5" cy="11.5" r="1" /><circle cx="18" cy="14" r="1" /></svg>

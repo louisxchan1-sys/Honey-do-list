@@ -12,13 +12,13 @@ type Editing = { kind: 'new' } | { kind: 'edit'; item: ShopItem } | null
 const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
 
 /** 奶油撻相（寵物相簿封面）；未設定就用 🐾。 */
-function PetPhoto({ cover }: { cover: string | null | undefined }) {
+function PetPhoto({ cover, label }: { cover: string | null | undefined; label: string }) {
   return cover
-    ? <span className="album-cover photo pet-photo" style={{ backgroundImage: `url("${cover}")` }} role="img" aria-label={PET_NAME} />
+    ? <span className="album-cover photo pet-photo" style={{ backgroundImage: `url("${cover}")` }} role="img" aria-label={label} />
     : <span className="album-cover pet-photo" aria-hidden="true">🐾</span>
 }
 
-export function Shopping({ user, household }: { user: User; household: Household }) {
+export function Shopping({ user, household, petName = PET_NAME }: { user: User; household: Household; petName?: string }) {
   const hid = household.id
   const items = useShopping(hid)
   const petCover = useAlbums(hid)?.find((a) => a.id === PET_ALBUM_ID)?.cover
@@ -68,8 +68,8 @@ export function Shopping({ user, household }: { user: User; household: Household
           <p className="muted center">載入中…</p>
         ) : todoCount === 0 && bought.length === 0 ? (
           <div className="empty">
-            <PetPhoto cover={petCover} />
-            <p>清單空晒，{PET_NAME}陪你休息一陣 🐾</p>
+            <PetPhoto cover={petCover} label={petName} />
+            <p>清單空晒，{petName}陪你休息一陣 🐾</p>
             <p className="muted">撳右上角「＋」加入要買嘅嘢</p>
           </div>
         ) : (
@@ -117,9 +117,9 @@ export function Shopping({ user, household }: { user: User; household: Household
       {celebrate && (
         <div className="urgent-pop shop-done" role="alertdialog" aria-labelledby="shop-done-title" onClick={() => setCelebrate(false)}>
           <div className="urgent-inner" onClick={(e) => e.stopPropagation()}>
-            <PetPhoto cover={petCover} />
+            <PetPhoto cover={petCover} label={petName} />
             <h2 id="shop-done-title" className="urgent-name">全部買齊！</h2>
-            <p className="urgent-who">{PET_NAME}話你哋好叻 🎉</p>
+            <p className="urgent-who">{petName}話你哋好叻 🎉</p>
             <button className="urgent-ok" autoFocus onClick={() => setCelebrate(false)}>好嘢！</button>
           </div>
         </div>

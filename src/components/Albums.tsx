@@ -25,7 +25,7 @@ function AlbumCard({ album, onEdit }: { album: Album; onEdit: () => void }) {
   )
 }
 
-export function Albums({ user, household }: { user: User; household: Household }) {
+export function Albums({ user, household, petName = PET_NAME }: { user: User; household: Household; petName?: string }) {
   const albums = useAlbums(household.id)
   const [editing, setEditing] = useState<Editing>(null)
   const hid = household.id
@@ -33,6 +33,7 @@ export function Albums({ user, household }: { user: User; household: Household }
 
   const pet = albums?.find((a) => a.id === PET_ALBUM_ID) ?? null
   const ours = (albums ?? []).filter((a) => a.category === 'us')
+  const petHeading = pet && pet.name !== PET_NAME ? pet.name : petName
 
   function save(input: AlbumInput) {
     if (!editing) return
@@ -62,13 +63,13 @@ export function Albums({ user, household }: { user: User; household: Household }
           <p className="muted center">載入中…</p>
         ) : (
           <>
-            <h3 className="group">{PET_NAME}</h3>
+            <h3 className="group">{petHeading}</h3>
             {pet ? (
               <ul className="albums pet"><AlbumCard album={pet} onEdit={() => setEditing({ kind: 'edit', album: pet })} /></ul>
             ) : (
               <button className="album-placeholder" onClick={() => setEditing({ kind: 'pet' })}>
                 <span className="album-cover">🐾</span>
-                <span>設定{PET_NAME}的相簿連結</span>
+                <span>設定{petName}的相簿連結</span>
               </button>
             )}
 
@@ -91,7 +92,7 @@ export function Albums({ user, household }: { user: User; household: Household }
         <AlbumSheet
           album={sheetAlbum}
           isPet={sheetIsPet}
-          defaultName={sheetIsPet ? PET_NAME : ''}
+          defaultName={sheetIsPet ? petName : ''}
           onSave={save}
           onClose={() => setEditing(null)}
           onDelete={sheetAlbum ? () => { fire(deleteAlbum(hid, sheetAlbum.id)); setEditing(null) } : undefined}
