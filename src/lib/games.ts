@@ -5,12 +5,17 @@ import {
 import { DRAW_DIFFICULTY_CONFIG } from './draw.ts'
 import { GOMOKU_CONFIG, checkForbidden, findGomokuWinLine, gomokuSize, type Difficulty } from './gomoku.ts'
 import {
+  applyKlondikeMove, compareKlondikeVersus, createKlondikeRound, foundationCount,
+  generateSolvableDeal, isKlondikeCleared, packKlondikeBoard, unpackKlondikeBoard,
+  type KlondikeMove, type KlondikeRoundState,
+} from './klondike.ts'
+import {
   applyMemoryClearPeek, applyMemoryFlip, applyMemoryPeekPick, applyMemoryStepTimeout, createMemoryState,
   type MemoryState,
 } from './memory.ts'
 
 export type { Difficulty } from './gomoku.ts'
-export type GameId = 'gomoku' | 'connect4' | 'cattap' | 'memory' | 'pinball' | 'numrace' | 'draw'
+export type GameId = 'gomoku' | 'connect4' | 'cattap' | 'memory' | 'pinball' | 'numrace' | 'klondike' | 'draw'
 export type Mode = 'live' | 'async'
 export type BestOf = 1 | 3 | 5
 /** 一局或一場的結果：勝方 uid，或 'draw'。 */
@@ -45,10 +50,11 @@ export const GAMES: Record<GameId, GameInfo> = {
   memory: { name: '記憶翻牌', blurb: '同牌組比快', async: true, turn: false, better: 'low' },
   pinball: { name: '貓咪彈球', blurb: '同台上下對打', async: false, turn: false, better: 'high', headToHead: true },
   numrace: { name: '數字競速', blurb: '十題心算比快', async: true, turn: false, better: 'low' },
+  klondike: { name: '紙牌接龍', blurb: '同牌序對戰／合作清牌', async: true, turn: false, better: 'high' },
   draw: { name: '你畫我猜', blurb: '合作衝高分', async: true, turn: false, better: 'high', coop: true },
 }
 
-export const VERSUS: GameId[] = ['gomoku', 'connect4', 'cattap', 'memory', 'pinball', 'numrace']
+export const VERSUS: GameId[] = ['gomoku', 'connect4', 'cattap', 'memory', 'pinball', 'numrace', 'klondike']
 export const canPlay = (g: GameId, mode: Mode) => mode === 'live' || GAMES[g].async
 /** 對戰抽籤池：與所選模式相容的對戰遊戲（你畫我猜屬合作，不入池）。 */
 export const drawPool = (mode: Mode) => VERSUS.filter((g) => canPlay(g, mode))
@@ -104,6 +110,13 @@ export function difficultyRuleSummary(choice: GameChoice | 'draw', d: Difficulty
       : d === 'standard'
         ? '1–25 順序 · 色彩干擾與律動 · 錯按罰 2 秒'
         : '1–25 三段變體（逆序／雙色奇偶／心算目標）· 錯按罰 2.5 秒'
+  }
+  if (choice === 'klondike') {
+    return d === 'easy'
+      ? '抽 1 張 · 無限循環 · 無限悔牌 · 含提示 · 保證可解'
+      : d === 'standard'
+        ? '抽 1 張 · 無限循環 · 每局最多 3 次悔牌 · 無提示 · 保證可解'
+        : '抽 3 張 · 限循環 3 次 · 無悔牌 · 無提示 · 保證可解'
   }
   if (choice === 'draw') return DRAW_DIFFICULTY_CONFIG[d].label
   if (choice === 'mixed') return `綜合賽三款遊戲共用「${DIFFICULTY_LABEL[d]}」難度`
@@ -262,6 +275,8 @@ export interface Round {
   meta?: Record<string, Record<string, number>>
   /** 記憶翻牌 2.0 輪流搶分狀態（支援即時與非同步回合制）。 */
   mem?: MemoryState
+  /** 雙人紙牌接龍狀態（支援同牌序對戰與共用一局合作清牌）。 */
+  klondike?: KlondikeRoundState
   // 你畫我猜
   drawer?: string
   word?: string
@@ -308,7 +323,9 @@ export const current = (m: Pick<Match, 'rounds' | 'round'>) => m.rounds[rk(m.rou
 export const other = (m: Pick<Match, 'players'>, uid: string) => m.players.find((p) => p !== uid) ?? ''
 export const need = (bestOf: number) => Math.floor(bestOf / 2) + 1
 export const matchTitle = (m: Pick<Match, 'games' | 'kind'>) =>
-  m.kind === 'coop' ? GAMES.draw.name : m.games.length > 1 ? '綜合賽' : GAMES[m.games[0]].name
+  m.kind === 'coop'
+    ? (m.games[0] === 'klondike' ? '紙牌接龍（合作）' : GAMES.draw.name)
+    : m.games.length > 1 ? '綜合賽' : GAMES[m.games[0]].name
 
 /** 安全讀取難度（舊版 v1 文件無 difficulty 欄位時降級為 standard）。 */
 export function matchDifficulty(m: Pick<Match, 'difficulty'>): Difficulty {
@@ -317,8 +334,8 @@ export function matchDifficulty(m: Pick<Match, 'difficulty'>): Difficulty {
 
 /** 賽制顯示標籤（向下兼容舊紀錄）。 */
 export function formatLabel(m: Pick<Match, 'kind' | 'bestOf' | 'games'>): string {
-  if (m.kind === 'coop') return `合作 ${COOP_ROUNDS} 題`
-  if (m.bestOf === 1) return '單局'
+  if (m.kind === 'coop') return m.games[0] === 'klondike' ? '共用一局合作' : `合作 ${COOP_ROUNDS} 題`
+  if (m.bestOf === 1) return m.games[0] === 'klondike' ? '同牌序單局' : '單局'
   if (m.games.length > 1) return `綜合 ${m.bestOf} 局`
   return `${m.bestOf} 局 ${need(m.bestOf)} 勝`
 }
@@ -356,7 +373,7 @@ export function scoreWinner(scores: Record<string, number>, players: string[], b
 
 /** 開第 i 局：輪流先手；決勝局（雙方各差一勝）由上局輸家選擇，上局和則照輪。 */
 export function newRound(
-  m: Pick<Match, 'kind' | 'games' | 'players' | 'bestOf' | 'difficulty'>,
+  m: Pick<Match, 'kind' | 'games' | 'players' | 'bestOf' | 'difficulty'> & { seed?: number },
   i: number,
   winners: Outcome[],
   now: number,
@@ -365,6 +382,10 @@ export function newRound(
   const diff = matchDifficulty(m)
   const base: Round = {
     game, first: null, pickBy: null, turn: null, board: '', last: -1, moveAt: now, scores: {}, winner: null,
+  }
+  if (game === 'klondike') {
+    const dealSeed = ((m.seed ?? 1) + i * 7919) >>> 0
+    return { ...base, klondike: createKlondikeRound(m.kind, m.players, dealSeed, diff, now) }
   }
   if (m.kind === 'coop') return { ...base, drawer: m.players[i % 2] }
   const spec = boardSpec(game, diff)
@@ -608,7 +629,7 @@ export function submitScore(
   meta?: Record<string, number>,
 ): MatchPatch | null {
   const r = current(m)
-  if (!live(m) || !r || r.mem || boardSpec(r.game, matchDifficulty(m), r.board) || GAMES[r.game].headToHead || m.kind === 'coop') return null
+  if (!live(m) || !r || r.mem || r.game === 'klondike' || boardSpec(r.game, matchDifficulty(m), r.board) || GAMES[r.game].headToHead || m.kind === 'coop') return null
   if (me in r.scores || !m.players.includes(me)) return null
   const next: Round = {
     ...r,
@@ -707,6 +728,272 @@ export function submitHeadToHeadResult(
   return finishRound(m, next, scoreWinner(next.scores, m.players, GAMES[r.game].better), now)
 }
 
+// ---------- 雙人紙牌接龍（同牌序對戰 ＋ 共用一局合作） ----------
+
+function ensureKlondikeState(m: Match, r: Round, now: number): KlondikeRoundState {
+  if (r.klondike) return r.klondike
+  const dealSeed = ((m.seed ?? 1) + m.round * 7919) >>> 0
+  return createKlondikeRound(m.kind, m.players, dealSeed, matchDifficulty(m), now)
+}
+
+/** 同牌序對戰：玩家於自己的牌枱執行一步（各自獨立持久化，即時清場即勝，非同步雙畢結算）。 */
+export function klondikeVersusMove(m: Match, me: string, mv: KlondikeMove, now: number): MatchPatch | null {
+  const r = current(m)
+  if (!live(m) || m.kind !== 'versus' || !r || r.game !== 'klondike' || r.winner || !m.players.includes(me)) return null
+  const kl = ensureKlondikeState(m, r, now)
+  const myState = kl.boards?.[me]
+  if (!myState || myState.status !== 'playing') return null
+
+  const diff = matchDifficulty(m)
+  const applied = applyKlondikeMove(unpackKlondikeBoard(myState.boardJson), mv, diff)
+  if (!applied) return null
+
+  const fnd = foundationCount(applied.board)
+  const cleared = isKlondikeCleared(applied.board)
+  const elapsedMs = Math.max(myState.elapsedMs, Math.max(0, now - myState.startedAt))
+  const nextMe = {
+    ...myState,
+    boardJson: packKlondikeBoard(applied.board),
+    foundations: fnd,
+    score: applied.board.score,
+    moves: applied.board.moves,
+    status: cleared ? ('cleared' as const) : ('playing' as const),
+    finishedAt: cleared ? now : null,
+    elapsedMs,
+    seq: myState.seq + 1,
+  }
+  const boards = { ...kl.boards!, [me]: nextMe }
+  const nextKl: KlondikeRoundState = { ...kl, boards }
+  const nextRound: Round = {
+    ...r,
+    moveAt: now,
+    scores: { ...r.scores, [me]: applied.board.score },
+    meta: {
+      ...(r.meta ?? {}),
+      [me]: {
+        foundations: fnd,
+        moves: applied.board.moves,
+        elapsedMs,
+        cleared: cleared ? 1 : 0,
+      },
+    },
+    klondike: nextKl,
+  }
+
+  if (cleared) {
+    if (m.mode === 'live') {
+      return finishRound(m, nextRound, me, now)
+    }
+    const opp = other(m, me)
+    const oppState = boards[opp]
+    if (oppState && oppState.status !== 'playing') {
+      const winner = compareKlondikeVersus(m.players[0], boards[m.players[0]], m.players[1], boards[m.players[1]])
+      return finishRound(m, nextRound, winner, now)
+    }
+  }
+
+  return { rounds: { ...m.rounds, [rk(m.round)]: nextRound }, turnAt: now }
+}
+
+/** 同牌序對戰：卡局宣告結束本局（或即時局已超越對手後主動鎖定勝局）。 */
+export function klondikeVersusEnd(m: Match, me: string, now: number): MatchPatch | null {
+  const r = current(m)
+  if (!live(m) || m.kind !== 'versus' || !r || r.game !== 'klondike' || r.winner || !m.players.includes(me)) return null
+  const kl = ensureKlondikeState(m, r, now)
+  const myState = kl.boards?.[me]
+  if (!myState || myState.status !== 'playing') return null
+
+  const elapsedMs = Math.max(myState.elapsedMs, Math.max(0, now - myState.startedAt))
+  const nextMe = {
+    ...myState,
+    status: 'ended' as const,
+    finishedAt: now,
+    elapsedMs,
+    seq: myState.seq + 1,
+  }
+  const boards = { ...kl.boards!, [me]: nextMe }
+  const nextKl: KlondikeRoundState = { ...kl, boards }
+  const nextRound: Round = {
+    ...r,
+    moveAt: now,
+    scores: { ...r.scores, [me]: myState.score },
+    meta: {
+      ...(r.meta ?? {}),
+      [me]: {
+        foundations: myState.foundations,
+        moves: myState.moves,
+        elapsedMs,
+        cleared: 0,
+      },
+    },
+    klondike: nextKl,
+  }
+
+  const opp = other(m, me)
+  const oppState = boards[opp]
+  if (oppState && oppState.status !== 'playing') {
+    const winner = compareKlondikeVersus(m.players[0], boards[m.players[0]], m.players[1], boards[m.players[1]])
+    return finishRound(m, nextRound, winner, now)
+  }
+
+  return { rounds: { ...m.rounds, [rk(m.round)]: nextRound }, turnAt: now }
+}
+
+/** 共用一局合作：透過樂觀版本號 moveSeq 防並發覆蓋，收齊 52 張即合作通關。 */
+export function klondikeCoopMove(
+  m: Match,
+  me: string,
+  mv: KlondikeMove,
+  expectedSeq: number,
+  now: number,
+): MatchPatch | null {
+  const r = current(m)
+  if (!live(m) || m.kind !== 'coop' || !r || r.game !== 'klondike' || !m.players.includes(me)) return null
+  const kl = ensureKlondikeState(m, r, now)
+  const coop = kl.coop
+  if (!coop || coop.status !== 'playing') return null
+  if (coop.moveSeq !== expectedSeq) return null
+
+  const diff = matchDifficulty(m)
+  const applied = applyKlondikeMove(unpackKlondikeBoard(coop.boardJson), mv, diff)
+  if (!applied) return null
+
+  const fnd = foundationCount(applied.board)
+  const cleared = isKlondikeCleared(applied.board)
+  const elapsedMs = Math.max(coop.elapsedMs, Math.max(0, now - coop.startedAt))
+  const nextCoop = {
+    ...coop,
+    boardJson: packKlondikeBoard(applied.board),
+    foundations: fnd,
+    score: applied.board.score,
+    moves: applied.board.moves,
+    status: cleared ? ('cleared' as const) : ('playing' as const),
+    finishedAt: cleared ? now : null,
+    elapsedMs,
+    moveSeq: coop.moveSeq + 1,
+    lastAction: { by: me, desc: applied.desc, at: now },
+    proposal: cleared ? null : coop.proposal,
+  }
+  const nextRound: Round = {
+    ...r,
+    moveAt: now,
+    meta: {
+      ...(r.meta ?? {}),
+      coop: {
+        foundations: fnd,
+        moves: applied.board.moves,
+        elapsedMs,
+        cleared: cleared ? 1 : 0,
+      },
+    },
+    klondike: { ...kl, coop: nextCoop },
+  }
+  const rounds = { ...m.rounds, [rk(m.round)]: nextRound }
+
+  if (cleared) {
+    return { rounds, score: applied.board.score, ...end(m, null, 'normal', now) }
+  }
+  return { rounds, score: applied.board.score, turnAt: now }
+}
+
+/** 共用一局合作：發起「提議重開新牌」或「結束本局」。 */
+export function klondikeCoopPropose(
+  m: Match,
+  me: string,
+  type: 'restart' | 'end',
+  now: number,
+): MatchPatch | null {
+  const r = current(m)
+  if (!live(m) || m.kind !== 'coop' || !r || r.game !== 'klondike' || !m.players.includes(me)) return null
+  const kl = ensureKlondikeState(m, r, now)
+  const coop = kl.coop
+  if (!coop || coop.status !== 'playing' || coop.proposal) return null
+  const nextCoop = { ...coop, proposal: { type, by: me, at: now } }
+  return {
+    rounds: { ...m.rounds, [rk(m.round)]: { ...r, moveAt: now, klondike: { ...kl, coop: nextCoop } } },
+    turnAt: now,
+  }
+}
+
+/** 共用一局合作：回應「提議重開新牌」或「結束本局」（同意須由對方確認，拒絕／撤回雙方皆可）。 */
+export function klondikeCoopRespond(
+  m: Match,
+  me: string,
+  agree: boolean,
+  now: number,
+): MatchPatch | null {
+  const r = current(m)
+  if (!live(m) || m.kind !== 'coop' || !r || r.game !== 'klondike' || !m.players.includes(me)) return null
+  const kl = ensureKlondikeState(m, r, now)
+  const coop = kl.coop
+  if (!coop || coop.status !== 'playing' || !coop.proposal) return null
+
+  if (!agree) {
+    const nextCoop = { ...coop, proposal: null }
+    return {
+      rounds: { ...m.rounds, [rk(m.round)]: { ...r, moveAt: now, klondike: { ...kl, coop: nextCoop } } },
+      turnAt: now,
+    }
+  }
+  if (coop.proposal.by === me) return null
+
+  if (coop.proposal.type === 'restart') {
+    const nextRestart = coop.restartCount + 1
+    const nextSeed = (kl.dealSeed + nextRestart * 1009) >>> 0
+    const nextBoard = generateSolvableDeal(nextSeed, matchDifficulty(m))
+    const nextCoop = {
+      ...coop,
+      boardJson: packKlondikeBoard(nextBoard),
+      foundations: 0,
+      score: 0,
+      moves: 0,
+      startedAt: now,
+      finishedAt: null,
+      elapsedMs: 0,
+      moveSeq: coop.moveSeq + 1,
+      restartCount: nextRestart,
+      lastAction: { by: me, desc: '雙方同意重開新牌', at: now },
+      proposal: null,
+    }
+    return {
+      rounds: { ...m.rounds, [rk(m.round)]: { ...r, moveAt: now, klondike: { ...kl, dealSeed: nextSeed, coop: nextCoop } } },
+      score: 0,
+      turnAt: now,
+    }
+  }
+
+  // 雙方同意結束本局
+  const elapsedMs = Math.max(coop.elapsedMs, Math.max(0, now - coop.startedAt))
+  const nextCoop = {
+    ...coop,
+    status: 'ended' as const,
+    finishedAt: now,
+    elapsedMs,
+    moveSeq: coop.moveSeq + 1,
+    lastAction: { by: me, desc: '雙方同意結束本局', at: now },
+    proposal: null,
+  }
+  const nextRound: Round = {
+    ...r,
+    moveAt: now,
+    meta: {
+      ...(r.meta ?? {}),
+      coop: {
+        foundations: coop.foundations,
+        moves: coop.moves,
+        elapsedMs,
+        cleared: 0,
+      },
+    },
+    klondike: { ...kl, coop: nextCoop },
+  }
+  return {
+    rounds: { ...m.rounds, [rk(m.round)]: nextRound },
+    score: coop.score,
+    ...end(m, null, 'normal', now),
+  }
+}
+
 // ---------- 你畫我猜（合作） ----------
 
 export const coopPoints = (correct: boolean, ms: number) => (correct ? 10 + Math.max(0, 10 - Math.floor(ms / 3000)) : 0)
@@ -769,6 +1056,15 @@ export function waitingOn(m: Match): string[] {
   if (m.status !== 'active' || !r) return []
   if (r.undoReq) return [other(m, r.undoReq.by)]
   if (r.pickBy) return [r.pickBy]
+  if (r.game === 'klondike' && r.klondike) {
+    if (m.kind === 'coop' && r.klondike.coop) {
+      if (r.klondike.coop.proposal) return [other(m, r.klondike.coop.proposal.by)]
+      return r.klondike.coop.status === 'playing' ? m.players : []
+    }
+    if (r.klondike.boards) {
+      return m.players.filter((p) => r.klondike!.boards![p]?.status === 'playing')
+    }
+  }
   if (m.kind === 'coop') return [r.strokes ? other(m, r.drawer!) : r.drawer!]
   if (GAMES[r.game].headToHead) return m.players
   if (r.turn) return [r.turn]
@@ -856,7 +1152,29 @@ export function perGame(matches: Match[]) {
 }
 
 export const coopBest = (matches: Match[]) =>
-  Math.max(0, ...matches.filter((m) => m.kind === 'coop' && m.status === 'done').map((m) => m.score))
+  Math.max(0, ...matches.filter((m) => m.kind === 'coop' && m.games[0] === 'draw' && m.status === 'done').map((m) => m.score))
+
+export interface KlondikeCoopStats {
+  clears: number
+  bestTimeMs: number | null
+  bestMoves: number | null
+}
+
+/** 雙人紙牌接龍合作統計：合作通關次數、最快通關時間、最少步數。 */
+export function klondikeCoopStats(matches: Match[]): KlondikeCoopStats {
+  let clears = 0
+  let bestTimeMs: number | null = null
+  let bestMoves: number | null = null
+  for (const m of matches) {
+    if (m.kind !== 'coop' || m.games[0] !== 'klondike' || m.status !== 'done') continue
+    const coop = m.rounds?.r0?.klondike?.coop
+    if (!coop || coop.status !== 'cleared') continue
+    clears++
+    if (bestTimeMs === null || coop.elapsedMs < bestTimeMs) bestTimeMs = coop.elapsedMs
+    if (bestMoves === null || coop.moves < bestMoves) bestMoves = coop.moves
+  }
+  return { clears, bestTimeMs, bestMoves }
+}
 
 export function achievements(matches: Match[], uid: string) {
   const s = playerStats(matches, uid)

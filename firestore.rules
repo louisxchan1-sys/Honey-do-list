@@ -245,8 +245,8 @@ service cloud.firestore {
             && (!('difficulty' in m) || m.difficulty in ['easy', 'standard', 'expert'])
             && m.games is list && m.games.size() in [1, 3] && m.games.toSet().size() == m.games.size()
             && (m.kind == 'coop'
-              ? (m.games == ['draw'] && m.stake.kind == 'none' && m.winner == null && m.stakeResult == null)
-              : (m.games.hasOnly(['gomoku', 'connect4', 'cattap', 'memory', 'pinball', 'numrace'])
+              ? ((m.games == ['draw'] || m.games == ['klondike']) && m.stake.kind == 'none' && m.winner == null && m.stakeResult == null)
+              : (m.games.hasOnly(['gomoku', 'connect4', 'cattap', 'memory', 'pinball', 'numrace', 'klondike'])
                 && (m.mode == 'live' || !m.games.hasAny(['cattap', 'pinball']))))
             && m.status in ['pending', 'active', 'done', 'void', 'cancelled']
             && m.stake is map && m.stake.kind in ['none', 'text', 'wheel']

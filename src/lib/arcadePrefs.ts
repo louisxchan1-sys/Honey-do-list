@@ -1,7 +1,7 @@
 // 小遊戲 2.0 偏好設定：全開放外觀主題（每款 3 套免費即時切換）與首次可跳過互動教學狀態。
 import type { GameId } from './games'
 
-export type RefinedGameId = 'gomoku' | 'connect4' | 'cattap' | 'pinball' | 'memory' | 'numrace' | 'draw'
+export type RefinedGameId = 'gomoku' | 'connect4' | 'cattap' | 'pinball' | 'memory' | 'numrace' | 'klondike' | 'draw'
 
 export interface ThemeOption {
   id: string
@@ -39,6 +39,11 @@ export const GAME_THEMES: Record<RefinedGameId, readonly ThemeOption[]> = {
     { id: 'quantum', name: '量子青藍', swatch: ['#0b1730', '#00f0ff'] },
     { id: 'cyberAmber', name: '賽博琥珀', swatch: ['#24170a', '#f59e0b'] },
     { id: 'nebula', name: '星雲紫電', swatch: ['#1e1038', '#e879f9'] },
+  ],
+  klondike: [
+    { id: 'felt', name: '經典綠絨', swatch: ['#1d6b34', '#f4e6c8'] },
+    { id: 'midnight', name: '午夜絲絨', swatch: ['#16264a', '#93c5fd'] },
+    { id: 'teahouse', name: '暖木茶室', swatch: ['#5c3b25', '#f2d3a2'] },
   ],
   draw: [
     { id: 'warmWood', name: '暖木畫室', swatch: ['#d8a979', '#fbf6ec'] },
@@ -84,6 +89,11 @@ export const GAME_TUTORIALS: Record<RefinedGameId, readonly TutorialStep[]> = {
     { icon: '🎛️', title: '三檔難度變化', desc: '輕鬆 1–16 大格；標準 1–25 帶色彩干擾；高手涵蓋逆序、雙色奇偶交替及心算目標題。' },
     { icon: '🏁', title: '雙人同題比快', desc: '雙方使用同一公平種子盤面與題目序列，總用時（含罰秒）較快者勝出。' },
   ],
+  klondike: [
+    { icon: '🃏', title: '點選或拖放移牌', desc: '單擊選取牌張（或整疊明牌）再點落點移動；再點同一張牌自動移往合法收牌位或牌列；亦可直接拖放。' },
+    { icon: '♠️', title: '經典規則與一鍵收牌', desc: '七列紅黑交替降序疊牌，空列只放 K；四門同花色 A 至 K 收齊。全部明牌打開後即可「一鍵收牌」。' },
+    { icon: '🤝', title: '同牌序對戰／共用合作', desc: '保證可解牌序！對戰各自比快清場或比收牌數；合作共用同一副牌枱即時同步協力清牌。' },
+  ],
   draw: [
     { icon: '🎨', title: '全套繪本畫具', desc: '支援鉛筆、半透明圓頭麥克筆、噴霧筆、橡皮擦與油漆桶填色，配 12 色色盤與復原／重做。' },
     { icon: '🎬', title: '即時同步與高速回放', desc: '即時對戰會同步筆觸與填色到對方畫面；每題完成後皆可高速重播整段繪製過程。' },
@@ -92,7 +102,7 @@ export const GAME_TUTORIALS: Record<RefinedGameId, readonly TutorialStep[]> = {
 }
 
 export function isRefinedGame(g: GameId): g is RefinedGameId {
-  return g === 'gomoku' || g === 'connect4' || g === 'cattap' || g === 'pinball' || g === 'memory' || g === 'numrace' || g === 'draw'
+  return g === 'gomoku' || g === 'connect4' || g === 'cattap' || g === 'pinball' || g === 'memory' || g === 'numrace' || g === 'klondike' || g === 'draw'
 }
 
 const themeKey = (g: RefinedGameId) => `arcade2-theme-${g}`

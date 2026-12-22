@@ -6,12 +6,14 @@ import { galleryDocId, parseDrawPayload, type GalleryItem } from '../lib/draw'
 import { createArtworkThumbnail } from '../lib/drawCanvas'
 import {
   BUILTIN_WORDS, DIFFICULTIES, DIFFICULTY_LABEL, GAMES, VERSUS, accept, achievements, blackMarkOf, canPlay, coopBest, current,
-  defaultBestOf, difficultyRuleSummary, editStake, expire, forfeit, formatLabel, matchDifficulty, matchTitle, memoryClearPeek,
+  defaultBestOf, difficultyRuleSummary, editStake, expire, forfeit, formatLabel, klondikeCoopMove, klondikeCoopPropose,
+  klondikeCoopRespond, klondikeCoopStats, klondikeVersusEnd, klondikeVersusMove, matchDifficulty, matchTitle, memoryClearPeek,
   memoryFlip, memoryPeekPick, memoryStepTimeout, monthlyChampion, move, moveLimitMs, other, perGame, pickFirst, playerStats,
   randomMove, requestUndo, respondUndo, rk, roundWinners, submitDrawing, submitGuess, submitHeadToHeadResult, submitScore,
   validStake, voteCancel, waitingOn,
   type BestOf, type Difficulty, type GameChoice, type GameId, type Match, type Mode, type Stake,
 } from '../lib/games'
+import { formatKlondikeTime } from '../lib/klondike'
 import { act, addToGallery, addWord, beat, deleteWord, newMatch, pushScore, useGallery, useGameWords, useNow, type LiveMatch } from '../lib/gamesDb'
 import { isMuted, setMuted, sfx } from '../lib/sfx'
 import type { Household } from '../lib/types'
@@ -22,6 +24,7 @@ import { CoupleGalleryModal, DrawReplayCanvas } from './CoupleGallery'
 import { DrawGuess } from './DrawGuess'
 import { Confetti, GameArt } from './GameArt'
 import { GomokuGame } from './GomokuGame'
+import { KlondikeGame } from './KlondikeGame'
 import { MemoryGame } from './MemoryGame'
 import { NumRaceGame } from './NumRaceGame'
 import { PinballGame } from './PinballGame'
@@ -32,6 +35,7 @@ const ALL: GameId[] = [...VERSUS, 'draw']
 
 interface RematchPreset {
   choice: GameChoice | 'draw'
+  klondikeKind?: 'versus' | 'coop'
   mode?: Mode
   bestOf?: BestOf
   difficulty?: Difficulty
@@ -68,7 +72,8 @@ export function Games({ user, household, matches, openMatch, setOpenMatch }: Pro
           onClose={() => setOpenMatch(null)}
           onRematch={() =>
             setCreating({
-              choice: m.kind === 'coop' ? 'draw' : m.games.length > 1 ? 'mixed' : m.games[0],
+              choice: m.kind === 'coop' ? (m.games[0] === 'klondike' ? 'klondike' : 'draw') : m.games.length > 1 ? 'mixed' : m.games[0],
+              klondikeKind: m.games[0] === 'klondike' ? m.kind : undefined,
               mode: m.mode,
               bestOf: (m.bestOf === 1 || m.bestOf === 3 || m.bestOf === 5 ? m.bestOf : 1),
               difficulty: matchDifficulty(m),
@@ -133,9 +138,9 @@ export function Games({ user, household, matches, openMatch, setOpenMatch }: Pro
               <span className="lobby-emoji" aria-hidden="true">🎲</span>
               <b className="lobby-name">隨機一款</b>
             </button>
-            <button className="lobby-card lobby-card-v2 tap alt wide" onClick={() => { sfx('tap'); setCreating({ choice: 'mixed' }) }}>
+            <button className="lobby-card lobby-card-v2 tap alt" onClick={() => { sfx('tap'); setCreating({ choice: 'mixed' }) }}>
               <span className="lobby-emoji" aria-hidden="true">🏆</span>
-              <b className="lobby-name">隨機三款綜合賽</b>
+              <b className="lobby-name">綜合賽三款</b>
             </button>
           </div>
           <button type="button" className="gallery-entry-card tap" onClick={() => { sfx('tap'); setGalleryOpen(true) }}>
@@ -179,7 +184,14 @@ const statusLabel = (m: Match, me: string, names: Record<string, string>) => {
   if (m.status === 'active') return waitingOn(m).includes(me) ? '輪到你' : '等待對方'
   if (m.status === 'void') return '逾期作廢'
   if (m.status === 'cancelled') return '已取消'
-  if (m.kind === 'coop') return `合作 ${m.score} 分`
+  if (m.kind === 'coop') {
+    if (m.games[0] === 'klondike') {
+      const coop = m.rounds?.r0?.klondike?.coop
+      if (coop?.status === 'cleared') return `合作通關 · ${formatKlondikeTime(coop.elapsedMs)}`
+      return `合作收牌 ${coop ? coop.foundations : 0}/52`
+    }
+    return `合作 ${m.score} 分`
+  }
   if (m.winner === 'draw') return '和局'
   return `${m.winner === me ? '你' : names[m.winner!] ?? '對方'}勝${m.endReason === 'forfeit' ? '（斷線判負）' : ''}`
 }
@@ -217,7 +229,7 @@ export function MatchCard({ id, matches, me, household, onOpen }: { id: string; 
       <span>
         <b>{ended ? '🎮 對局結果' : '🎮 挑戰邀請'}：{matchTitle(m)}</b>
         <small>
-          {m.kind === 'versus' ? `${formatLabel(m)} · ${DIFFICULTY_LABEL[diff]} · ` : ''}
+          {`${formatLabel(m)} · ${DIFFICULTY_LABEL[diff]} · `}
           {statusLabel(m, me, household.memberNames)}
           {m.stakeResult ? ` · 彩頭：${m.stakeResult}` : m.status === 'pending' && m.stake.kind !== 'none' ? ' · 有彩頭' : ''}
         </small>
@@ -230,7 +242,9 @@ function NewMatchSheet({ preset, hid, me, partner, onClose, onCreated }: {
   preset: RematchPreset; hid: string; me: string; partner: string; onClose: () => void; onCreated: (id: string) => void
 }) {
   const [choice, setChoice] = useState<GameChoice | 'draw'>(preset.choice)
-  const coop = choice === 'draw'
+  const [klondikeKind, setKlondikeKind] = useState<'versus' | 'coop'>(preset.klondikeKind ?? 'versus')
+  const isKlondike = choice === 'klondike'
+  const coop = choice === 'draw' || (isKlondike && klondikeKind === 'coop')
   const mixed = choice === 'mixed'
   const liveOnly = choice !== 'random' && choice !== 'mixed' && !canPlay(choice, 'async')
   const [mode, setMode] = useState<Mode>(preset.mode ?? 'live')
@@ -253,8 +267,9 @@ function NewMatchSheet({ preset, hid, me, partner, onClose, onCreated }: {
     fire(
       newMatch(hid, me, partner, {
         choice,
+        kind: isKlondike ? klondikeKind : undefined,
         mode: m,
-        bestOf: coop ? 5 : effectiveBestOf,
+        bestOf: choice === 'draw' ? 5 : coop ? 1 : effectiveBestOf,
         difficulty,
         stake: coop ? { kind: 'none' } : stake,
       })
@@ -276,12 +291,26 @@ function NewMatchSheet({ preset, hid, me, partner, onClose, onCreated }: {
           ))}
         </div>
 
-        <span className="label">對戰方式</span>
+        {isKlondike && (
+          <>
+            <span className="label">玩法模式</span>
+            <div className="segmented">
+              <button className={klondikeKind === 'versus' ? 'on' : ''} onClick={() => { sfx('tap'); setKlondikeKind('versus') }}>
+                同牌序對戰
+              </button>
+              <button className={klondikeKind === 'coop' ? 'on' : ''} onClick={() => { sfx('tap'); setKlondikeKind('coop') }}>
+                共用一局合作
+              </button>
+            </div>
+          </>
+        )}
+
+        <span className="label">{coop ? '同步方式' : '對戰方式'}</span>
         <div className="segmented">
-          <button className={m === 'live' ? 'on' : ''} onClick={() => { sfx('tap'); setMode('live') }}>即時對戰</button>
+          <button className={m === 'live' ? 'on' : ''} onClick={() => { sfx('tap'); setMode('live') }}>即時{coop ? '同步' : '對戰'}</button>
           <button className={m === 'async' ? 'on' : ''} disabled={liveOnly} onClick={() => { sfx('tap'); setMode('async') }}>非同步</button>
         </div>
-        {m === 'async' && <p className="muted small">輪到後 48 小時內未行動將作廢。</p>}
+        {m === 'async' && <p className="muted small">48 小時內未行動將作廢。</p>}
 
         {!coop && (
           <>
@@ -296,7 +325,7 @@ function NewMatchSheet({ preset, hid, me, partner, onClose, onCreated }: {
           </>
         )}
 
-        <span className="label">{coop ? '詞庫難度' : '共用難度'}</span>
+        <span className="label">{choice === 'draw' ? '詞庫難度' : '共用難度'}</span>
         <div className="segmented diff-seg">
           {DIFFICULTIES.map((d) => (
             <button key={d} className={difficulty === d ? `on diff-${d}` : ''} onClick={() => { sfx('tap'); setDifficulty(d) }}>
@@ -392,7 +421,7 @@ function MatchView({ m, me, household, gallery, galleryOpen, onOpenGallery, onCl
   const diff = matchDifficulty(m)
   const run = (change: (x: Match) => ReturnType<typeof accept>, onError?: () => void) =>
     act(hid, m.id, me, (x) => expire(x, Date.now()) ?? (x.round === m.round ? change(x) : null))
-      .catch((e) => { console.error(e); onError?.() })
+      .catch((e) => { console.error(e); onError?.(); return null })
   const [editing, setEditing] = useState<Stake | null>(null)
   const [party, setParty] = useState(false)
   const ended = m.status !== 'pending' && m.status !== 'active'
@@ -470,7 +499,7 @@ function MatchView({ m, me, household, gallery, galleryOpen, onOpenGallery, onCl
           <span className="partner"><b>{tally(opp)}</b> {names[opp] ?? '對方'}</span>
         </div>
       )}
-      {m.kind === 'coop' && m.status !== 'pending' && (
+      {m.kind === 'coop' && m.games[0] === 'draw' && m.status !== 'pending' && (
         <div className="scoreline"><small>合作得分</small><b>{m.score}</b><small>{ended ? '完結' : `第 ${m.round + 1}／5 題`}</small></div>
       )}
 
@@ -525,7 +554,7 @@ function MatchView({ m, me, household, gallery, galleryOpen, onOpenGallery, onCl
           </div>
           <p className="result-big">{statusLabel(m, me, names)}</p>
           <MatchHighlights m={m} me={me} names={names} />
-          {m.kind === 'coop' && m.status === 'done' && (
+          {m.kind === 'coop' && m.games[0] === 'draw' && m.status === 'done' && (
             <DrawMatchSummary m={m} me={me} hid={hid} names={names} gallery={gallery} onOpenGallery={onOpenGallery} />
           )}
           {m.stakeResult && m.stake.kind === 'wheel' && <Wheel options={m.stake.options} result={m.stakeResult} />}
@@ -650,7 +679,7 @@ function RoundView({ m, r, me, names, hid, gallery, run }: {
   names: Record<string, string>
   hid: string
   gallery: GalleryItem[]
-  run: (change: (x: Match) => ReturnType<typeof accept>, onError?: () => void) => void
+  run: (change: (x: Match) => ReturnType<typeof accept>, onError?: () => void) => Promise<unknown>
 }) {
   const opp = other(m, me)
   const diff = matchDifficulty(m)
@@ -662,6 +691,24 @@ function RoundView({ m, r, me, names, hid, gallery, run }: {
     run((x) => submitScore(x, me, score, Date.now(), meta), () => setPhase({ score, meta }))
   }
   const onLive = m.mode === 'live' ? (s: number) => fire(pushScore(hid, m.id, me, m.round, s)) : undefined
+
+  // 雙人紙牌接龍（同時支援同牌序對戰與共用一局合作清牌）
+  if (r.game === 'klondike') {
+    return (
+      <KlondikeGame
+        m={m}
+        r={r}
+        me={me}
+        difficulty={diff}
+        names={names}
+        onVersusMove={(mv) => run((x) => klondikeVersusMove(x, me, mv, Date.now()))}
+        onVersusEnd={() => run((x) => klondikeVersusEnd(x, me, Date.now()))}
+        onCoopMove={(mv, expectedSeq) => run((x) => klondikeCoopMove(x, me, mv, expectedSeq, Date.now()))}
+        onCoopPropose={(type) => run((x) => klondikeCoopPropose(x, me, type, Date.now()))}
+        onCoopRespond={(agree) => run((x) => klondikeCoopRespond(x, me, agree, Date.now()))}
+      />
+    )
+  }
 
   if (m.kind === 'coop') {
     return (
@@ -843,6 +890,17 @@ function Stats({ matches, me, household, onOpen }: { matches: Match[]; me: strin
       </div>
       <p className="small">👑 本月冠軍：<b>{champ(now)}</b> · 上月：{champ(last)}</p>
       <p className="small">🎨 你畫我猜最高合作分：<b>{coopBest(matches)}</b></p>
+      {(() => {
+        const ks = klondikeCoopStats(matches)
+        if (ks.clears === 0) return null
+        return (
+          <p className="small">
+            🃏 紙牌接龍合作通關：<b>{ks.clears} 次</b>
+            {ks.bestTimeMs !== null ? ` · 最快 ${formatKlondikeTime(ks.bestTimeMs)}` : ''}
+            {ks.bestMoves !== null ? ` · 最少 ${ks.bestMoves} 步` : ''}
+          </p>
+        )
+      })()}
       <table className="per-game">
         <thead><tr><th>分項勝局</th>{players.map((p) => <th key={p}>{names[p]}</th>)}<th>和局</th></tr></thead>
         <tbody>

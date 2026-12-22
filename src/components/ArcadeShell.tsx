@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { GAME_THEMES, GAME_TUTORIALS, type RefinedGameId } from '../lib/arcadePrefs'
 import { DIFFICULTY_LABEL, GAMES, formatLabel, matchDifficulty, type Difficulty, type Match } from '../lib/games'
+import { formatKlondikeTime } from '../lib/klondike'
 import { sfx } from '../lib/sfx'
 import { GameArt } from './GameArt'
 
@@ -175,6 +176,21 @@ export function MatchHighlights({ m, me, names }: { m: Match; me: string; names:
       if (opp && typeof lastRound.scores[opp] === 'number') chips.push(`${names[opp] ?? '對方'} ${(lastRound.scores[opp] / 1000).toFixed(1)} 秒`)
       const myMeta = lastRound.meta?.[me]
       if (myMeta?.maxCombo && myMeta.maxCombo >= 3) chips.push(`最高連擊 ${myMeta.maxCombo}`)
+    }
+    if (lastRound.game === 'klondike' && lastRound.klondike) {
+      if (lastRound.klondike.kind === 'coop' && lastRound.klondike.coop) {
+        const c = lastRound.klondike.coop
+        chips.push(`收牌 ${c.foundations}/52`)
+        chips.push(`步數 ${c.moves}`)
+        chips.push(`用時 ${formatKlondikeTime(c.elapsedMs)}`)
+        if (c.score > 0) chips.push(`${c.score} 分`)
+      } else if (lastRound.klondike.boards) {
+        const opp = m.players.find((p) => p !== me)
+        const myB = lastRound.klondike.boards[me]
+        const oppB = opp ? lastRound.klondike.boards[opp] : undefined
+        if (myB) chips.push(`${names[me] ?? '你'} ${myB.foundations}/52（${myB.score}分 · ${formatKlondikeTime(myB.elapsedMs)}）`)
+        if (opp && oppB) chips.push(`${names[opp] ?? '對方'} ${oppB.foundations}/52（${oppB.score}分 · ${formatKlondikeTime(oppB.elapsedMs)}）`)
+      }
     }
   }
 
