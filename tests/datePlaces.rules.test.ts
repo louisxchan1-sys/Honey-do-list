@@ -42,6 +42,7 @@ beforeEach(async () => {
   await env.clearFirestore()
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'households', HID), { members: ['a', 'b'], memberNames: { a: 'A', b: 'B' } })
+    await setDoc(doc(ctx.firestore(), 'households', 'h2'), { members: ['c', 'd'], memberNames: { c: 'C', d: 'D' } })
     await setDoc(doc(ctx.firestore(), 'households', HID, 'datePlaces', 'seed'), {
       ...place('a'),
       createdAt: Timestamp.fromMillis(1),
@@ -50,17 +51,33 @@ beforeEach(async () => {
   })
 })
 
-test('members can create, read and delete valid date places', async () => {
+test('members can create, read, edit details and delete valid date places', async () => {
   await assertSucceeds(setDoc(ref('a'), place('a')))
   await assertSucceeds(setDoc(ref('b', 'p2'), place('b', { sourceUrl: '', lat: null, lng: null })))
   await assertSucceeds(getDoc(ref('b', 'seed')))
+  // 正常修改名稱、分類、地區、地址、來源網址、備註
+  await assertSucceeds(updateDoc(ref('b', 'seed'), {
+    name: '海邊咖啡室（二店）',
+    category: 'night',
+    region: 'kln',
+    customRegion: '尖沙咀',
+    address: '九龍尖沙咀海傍 9 號',
+    sourceUrl: 'https://www.openrice.com/zh/hongkong/r-demo',
+    note: '更新：改去海傍夜景位',
+    updatedAt: serverTimestamp(),
+  }))
   await assertSucceeds(deleteDoc(ref('b', 'seed')))
 })
 
-test('non-members and signed-out users cannot read or write', async () => {
+test('cross-household members, non-members and signed-out users cannot read or write', async () => {
+  // 另一個家庭 h2 成員 c 無法讀寫或刪除 h1 嘅約會地方
+  await assertFails(getDoc(ref('c', 'seed')))
+  await assertFails(setDoc(ref('c'), place('c')))
+  await assertFails(updateDoc(ref('c', 'seed'), { name: '入侵', updatedAt: serverTimestamp() }))
+  await assertFails(deleteDoc(ref('c', 'seed')))
+  // 無家庭成員 x 與未登入用戶
   await assertFails(setDoc(ref('x'), place('x')))
   await assertFails(getDoc(ref('x', 'seed')))
-  await assertFails(deleteDoc(ref('x', 'seed')))
   const anon = env.unauthenticatedContext().firestore()
   await assertFails(getDoc(doc(anon, 'households', HID, 'datePlaces', 'seed')))
 })

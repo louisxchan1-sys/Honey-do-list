@@ -19,14 +19,23 @@ import {
 } from '../lib/datePlaces'
 import { datePlaceFrom, hasMapsKey, loadMaps, type GMaps } from '../lib/maps'
 
+export interface MapsAdapter {
+  enabled: boolean
+  load: () => Promise<GMaps>
+}
+
 interface Props {
   place: DatePlace | null
   onSave: (input: DatePlaceInput) => void
   onClose: () => void
   onDelete?: () => void
+  /** 可選 Google Maps 載入器（預設使用 VITE_GOOGLE_MAPS_API_KEY 與 loadMaps）。 */
+  maps?: MapsAdapter
 }
 
-export function DatePlaceSheet({ place, onSave, onClose, onDelete }: Props) {
+export function DatePlaceSheet({ place, onSave, onClose, onDelete, maps }: Props) {
+  const mapsEnabled = maps ? maps.enabled : hasMapsKey
+  const loadMapsFn = maps ? maps.load : loadMaps
   const [name, setName] = useState(place?.name ?? '')
   const [category, setCategory] = useState<DateCategory>(place?.category ?? 'food')
   const [region, setRegion] = useState<DateRegion>(place?.region ?? 'hk')
@@ -44,11 +53,11 @@ export function DatePlaceSheet({ place, onSave, onClose, onDelete }: Props) {
   const acBox = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!hasMapsKey) return
+    if (!mapsEnabled) return
     let ac: GMaps = null
     let cancelled = false
     ;(async () => {
-      const { PlaceAutocompleteElement } = await (await loadMaps()).importLibrary('places')
+      const { PlaceAutocompleteElement } = await (await loadMapsFn()).importLibrary('places')
       if (cancelled || !acBox.current) return
       ac = new PlaceAutocompleteElement({})
       ac.addEventListener('gmp-select', async ({ placePrediction }: GMaps) => {
@@ -79,7 +88,7 @@ export function DatePlaceSheet({ place, onSave, onClose, onDelete }: Props) {
       cancelled = true
       ac?.remove()
     }
-  }, [])
+  }, [mapsEnabled, loadMapsFn])
 
   const urlOk = isValidSourceUrl(sourceUrl)
   const normUrl = sourceUrl.trim() ? normalizeExternalUrl(sourceUrl) : null
@@ -108,7 +117,7 @@ export function DatePlaceSheet({ place, onSave, onClose, onDelete }: Props) {
         <div className="sheet-handle" />
         <h2>{place ? '修改約會地方' : '新增約會地方'}</h2>
 
-        {hasMapsKey && !mapsError ? (
+        {mapsEnabled && !mapsError ? (
           <div className="date-maps-box">
             <label className="label">Google Maps 搜尋自動帶入</label>
             <div ref={acBox} className="place-search" />
@@ -136,7 +145,7 @@ export function DatePlaceSheet({ place, onSave, onClose, onDelete }: Props) {
           value={name}
           maxLength={MAX_NAME}
           required
-          autoFocus={!place && !hasMapsKey}
+          autoFocus={!place && !mapsEnabled}
           onChange={(e) => setName(e.target.value)}
           aria-label="地方名稱"
         />

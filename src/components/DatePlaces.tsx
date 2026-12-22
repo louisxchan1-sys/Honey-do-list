@@ -34,7 +34,7 @@ import { haptic } from '../lib/haptics'
 import { notifyChat, notifyPartner } from '../lib/push'
 import type { Household, TaskInput } from '../lib/types'
 import { DatePlaceDetailSheet, RandomDrawSheet, ScheduleDateSheet, VisitCheckInSheet } from './DatePlaceModals'
-import { DatePlaceSheet } from './DatePlaceSheet'
+import { DatePlaceSheet, type MapsAdapter } from './DatePlaceSheet'
 
 const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
 
@@ -57,9 +57,11 @@ interface Props {
   onOpenChat?: () => void
   /** 可選外部資料源（供測試或本機預覽注入）；預設使用 Firestore。 */
   store?: DatePlacesStore
+  /** 可選 Google Maps 載入器（預設使用環境變數設定）。 */
+  maps?: MapsAdapter
 }
 
-export function DatePlaces({ user, household, onOpenCalendar, onOpenChat, store }: Props) {
+export function DatePlaces({ user, household, onOpenCalendar, onOpenChat, store, maps }: Props) {
   const hid = household.id
   const me = user.uid
   const livePlaces = useDatePlaces(store ? '' : hid)
@@ -186,13 +188,17 @@ export function DatePlaces({ user, household, onOpenCalendar, onOpenChat, store 
 
       <nav className="tabs">
         <button
+          type="button"
           className={status === 'want' ? 'on' : ''}
+          aria-pressed={status === 'want'}
           onClick={() => { haptic('tap'); setStatus('want') }}
         >
           想去{wantCountTotal > 0 ? ` (${wantCountTotal})` : ''}
         </button>
         <button
+          type="button"
           className={status === 'visited' ? 'on' : ''}
+          aria-pressed={status === 'visited'}
           onClick={() => { haptic('tap'); setStatus('visited'); setMutualOnly(false) }}
         >
           已去過{visitedCountTotal > 0 ? ` (${visitedCountTotal})` : ''}
@@ -397,6 +403,7 @@ export function DatePlaces({ user, household, onOpenCalendar, onOpenChat, store 
       {editing && (
         <DatePlaceSheet
           place={editing === 'new' ? null : editing}
+          maps={maps}
           onSave={handleSave}
           onClose={() => setEditing(null)}
           onDelete={
