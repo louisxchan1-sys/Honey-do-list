@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
 import { db } from './firebase'
+import { feedPet } from './data'
 import { notifyShopping } from './push'
 import { clearPlan, type ShopInput, type ShopItem } from './shopping'
 
@@ -36,9 +37,11 @@ export function readdShopItem(hid: string, uid: string, id: string) {
 }
 
 export function setBought(hid: string, uid: string, id: string, done: boolean) {
-  return updateDoc(doc(shoppingCol(hid), id), done
+  const write = updateDoc(doc(shoppingCol(hid), id), done
     ? { done: true, boughtBy: uid, boughtAt: serverTimestamp() }
     : { done: false, boughtBy: null, boughtAt: null })
+  if (done) void write.then(() => feedPet(hid, 'shopping'), () => {})
+  return write
 }
 
 export function deleteShopItem(hid: string, id: string) {

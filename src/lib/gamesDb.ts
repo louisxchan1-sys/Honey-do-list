@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, type Timestamp } from 'firebase/firestore'
 import { db } from './firebase'
+import { feedPet } from './data'
 import {
   arenaRef, createMatch, galleryCol, heartbeat, liveScore, matchesCol, removeGalleryItem, saveGalleryItem, updateMatch,
   writeDrawLiveCanvas, writePinballInput, writePinballState,
@@ -61,7 +62,12 @@ export const deleteWord = (hid: string, id: string) => deleteDoc(doc(wordsCol(hi
 
 export const newMatch = (hid: string, me: string, partner: string, cfg: NewMatch) => createMatch(db!, hid, me, partner, cfg)
 export const act = (hid: string, id: string, me: string, change: (m: Match) => MatchPatch | null) =>
-  updateMatch(db!, hid, id, me, change)
+  updateMatch(db!, hid, id, me, change).then((after) => {
+    if (after?.status === 'done' && after.endReason === 'normal') {
+      void feedPet(hid, 'game')
+    }
+    return after
+  })
 export const beat = (hid: string, id: string, me: string) => heartbeat(db!, hid, id, me)
 export const pushScore = (hid: string, id: string, me: string, round: number, score: number) =>
   liveScore(db!, hid, id, me, round, score)

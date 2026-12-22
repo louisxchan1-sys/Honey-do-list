@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore'
 import { db } from './firebase'
+import { feedPet } from './data'
 import { monthRange, type Expense, type ExpenseInput } from './expenses'
 
 const expensesCol = (hid: string) => collection(db!, 'households', hid, 'expenses')
@@ -29,7 +30,9 @@ export function useExpenses(hid: string, month: string) {
 }
 
 export function addExpense(hid: string, uid: string, input: ExpenseInput) {
-  return addDoc(expensesCol(hid), { ...input, createdBy: uid, createdAt: serverTimestamp() })
+  const write = addDoc(expensesCol(hid), { ...input, createdBy: uid, createdAt: serverTimestamp() })
+  void write.then(() => feedPet(hid, 'expense'), () => {})
+  return write
 }
 
 export function updateExpense(hid: string, id: string, input: ExpenseInput) {
