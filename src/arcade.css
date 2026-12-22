@@ -18,6 +18,24 @@
   border-radius: 10px; line-height: 1.45;
 }
 
+/* 開局設定面板精簡垂直節奏：390×844 下主按鈕完整顯眼無需多餘捲動 */
+.new-match-sheet {
+  gap: 8px;
+  padding: 8px 16px calc(16px + var(--safe-bottom));
+}
+.new-match-sheet .sheet-handle { margin-bottom: 0; }
+.new-match-sheet h2 { font-size: 18px; }
+.new-match-sheet .chips { gap: 6px; }
+.new-match-sheet .chip { padding: 5px 10px; font-size: 13px; }
+.new-match-sheet .label { font-size: 12.5px; margin-top: 1px; }
+.new-match-sheet .segmented { padding: 3px; }
+.new-match-sheet .segmented button { height: 35px; font-size: 13.5px; }
+.new-match-sheet .rule-note { padding: 6px 10px; font-size: 12px; }
+.new-match-sheet .stake-edit { gap: 6px; }
+.new-match-sheet .field { height: 40px; padding: 0 12px; font-size: 14px; }
+.new-match-sheet .sheet-actions { margin-top: 4px; }
+.new-match-sheet .sheet-actions .btn { height: 42px; }
+
 .match-meta-pills { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .match-row-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
@@ -1107,10 +1125,11 @@
   text-align: center;
 }
 
-/* 綠絨牌枱主體（全寬適配 360px / 390px 手機零溢出） */
+/* 綠絨牌枱主體（放長撐滿手機中段視窗，長牌列自然往下延展不裁切，360/390 零溢出） */
 .kl-table {
   margin: 0 6px;
-  padding: 9px 5px 14px;
+  padding: 11px 6px 16px;
+  min-height: clamp(410px, calc(100dvh - 336px), 600px);
   border-radius: 18px;
   background:
     radial-gradient(ellipse 85% 65% at 50% 24%, var(--kl-felt-1) 0%, var(--kl-felt-2) 100%);
@@ -1118,7 +1137,8 @@
   box-shadow: inset 0 2px 14px rgb(0 0 0 / 0.34), 0 8px 18px rgb(0 0 0 / 0.16);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  box-sizing: border-box;
   user-select: none;
   -webkit-user-select: none;
   touch-action: pan-y;
@@ -1131,6 +1151,7 @@
   align-items: stretch;
 }
 .kl-tableau {
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
@@ -1139,7 +1160,7 @@
 
 .kl-slot {
   position: relative;
-  aspect-ratio: 5 / 7.1;
+  aspect-ratio: 5 / 7.25;
   border-radius: 7px;
   background: var(--kl-slot-bg);
   border: 1.5px solid var(--kl-slot-border);
@@ -1214,7 +1235,7 @@
 }
 .kl-col-empty {
   width: 100%;
-  aspect-ratio: 5 / 7.1;
+  aspect-ratio: 5 / 7.25;
   border-radius: 7px;
   border: 1.5px dashed rgb(255 255 255 / 0.34);
   background: rgb(255 255 255 / 0.04);
@@ -1226,10 +1247,10 @@
   pointer-events: none;
 }
 
-/* 紙牌本體 */
+/* 紙牌本體（1 : 1.45 經典比例） */
 .kl-card {
   width: 100%;
-  aspect-ratio: 5 / 7.1;
+  aspect-ratio: 5 / 7.25;
   border-radius: 6.5px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
@@ -1364,14 +1385,22 @@
   box-shadow: 0 10px 22px rgb(0 0 0 / 0.42);
 }
 
-/* 底部精簡動作列 */
+/* 底部精簡動作列（緊湊承接放長牌枱並留安全距避開五個底部分頁） */
 .kl-controls {
-  margin: 2px 8px 4px;
+  margin: 4px 6px 2px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
+}
+.kl-controls .btn-sm {
+  height: 34px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+.games:has(.kl-stage) .cancel-vote {
+  margin: 4px auto 10px;
 }
 .kl-auto-btn {
   background: linear-gradient(135deg, #f59e0b, #eab308);
@@ -1393,9 +1422,14 @@
   color: #991b1b;
 }
 
-/* 360px 窄屏手機微調：保持七列與大字清晰絕不溢出 */
+/* 360px 窄屏手機微調：放長牌枱同時保持七列與大字清晰絕不溢出 */
 @media (max-width: 375px) {
-  .kl-table { margin: 0 4px; padding: 7px 4px 12px; gap: 8px; }
+  .kl-table {
+    margin: 0 4px;
+    padding: 8px 4px 14px;
+    min-height: clamp(365px, calc(100dvh - 325px), 520px);
+    gap: 9px;
+  }
   .kl-top-row, .kl-tableau { gap: 3px; }
   .kl-card.kl-waste-card { width: calc((100% - 3px) / 2); }
   .kl-card-face { padding: 1.5px 2px 2px; }

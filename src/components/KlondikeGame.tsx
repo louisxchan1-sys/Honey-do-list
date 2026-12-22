@@ -686,10 +686,10 @@ export function KlondikeGame({
             const isHover = drag?.active && drag.hover?.zone === 'tableau' && drag.hover.toCol === colIdx
             const isTarget = legalTargets.tab.has(colIdx) || isHintTarget(hint, 'tableau', colIdx)
 
-            // 動態計算每張牌垂直位置：暗牌緊湊 7px，明牌清晰 23px（超長列微縮至 18px）
+            // 動態計算每張牌垂直位置：充裕利用放長牌枱（明牌 28px、暗牌 10px），超長列溫和壓縮避免過長
             const faceUpCount = Math.max(0, col.length - faceUpStart)
-            const upStep = faceUpCount > 9 ? 17 : faceUpCount > 6 ? 20 : 23
-            const downStep = col.length > 10 ? 6 : 8
+            const upStep = faceUpCount >= 10 ? 20 : faceUpCount >= 7 ? 24 : 28
+            const downStep = col.length >= 11 ? 7 : 10
 
             const offsets: number[] = []
             let y = 0
@@ -697,7 +697,7 @@ export function KlondikeGame({
               offsets.push(y)
               y += i < faceUpStart ? downStep : upStep
             }
-            const colMinHeight = col.length > 0 ? offsets[col.length - 1] + 76 : 76
+            const colMinHeight = col.length > 0 ? offsets[col.length - 1] + 84 : 84
 
             return (
               <div
@@ -841,7 +841,7 @@ export function KlondikeGame({
             <div
               key={`drag-${card}`}
               className="kl-card kl-drag-card"
-              style={{ top: `${i * 22}px`, width: `${drag.width}px`, height: `${drag.height}px`, zIndex: i + 1 }}
+              style={{ top: `${i * 26}px`, width: `${drag.width}px`, height: `${drag.height}px`, zIndex: i + 1 }}
             >
               <KlondikeCardFace card={card} />
             </div>
