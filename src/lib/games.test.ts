@@ -58,8 +58,8 @@ test('rounds alternate first player; the decider is picked by the previous loser
   assert.equal(newRound({ ...m, games: ['memory'] }, 2, [B, A], 0).pickBy, null)
 })
 
-test('draw pool: async only has the four turn-saved games; mixed picks three distinct', () => {
-  assert.deepEqual(drawPool('async'), ['gomoku', 'connect4', 'memory', 'numrace'])
+test('draw pool: async includes turn-saved and klondike; mixed picks three distinct', () => {
+  assert.deepEqual(drawPool('async'), ['gomoku', 'connect4', 'memory', 'numrace', 'klondike'])
   assert.deepEqual(drawPool('live'), VERSUS)
   assert.ok(!drawPool('live').includes('draw'))
   for (let s = 0; s < 50; s++) {

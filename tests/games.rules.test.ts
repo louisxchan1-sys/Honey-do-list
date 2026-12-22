@@ -5,7 +5,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { addDoc, collection, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc, type Firestore } from 'firebase/firestore'
-import { accept, current, disconnected, editStake, end, expired, move, submitHeadToHeadResult, submitScore, voteCancel, ASYNC_LIMIT_MS, type Match } from '../src/lib/games.ts'
+import {
+  accept, current, disconnected, editStake, end, expired, klondikeCoopMove, klondikeCoopPropose, klondikeCoopRespond,
+  klondikeVersusEnd, klondikeVersusMove, move, submitHeadToHeadResult, submitScore, voteCancel, ASYNC_LIMIT_MS, type Match,
+} from '../src/lib/games.ts'
 import {
   arenaRef, createMatch, galleryCol, galleryRef, matchRef, removeGalleryItem, saveGalleryItem, updateMatch,
   writeDrawLiveCanvas, writePinballInput, writePinballState,
@@ -301,5 +304,67 @@ test('arcade 2.0 batch 2: Couple Gallery household isolation, validation & draw 
   // 偽造 by 亦拒絕
   await assertFails(writeDrawLiveCanvas(db('b'), HID, did, {
     r: 0, opsJson: '{"v":2,"ops":[]}', by: 'a', ts: Date.now(),
+  }))
+})
+
+test('klondike rules: same-household versus & coop play, moveSeq guard, idempotent settle & cross-household isolation', async () => {
+  // 1. 同牌序對戰：開局、難度與彩頭鎖定、雙方移動、卡局結算與單一彩頭待辦（防重複結算）
+  const vid = await assertSucceeds(createMatch(db('a'), HID, 'a', 'b', {
+    choice: 'klondike', kind: 'versus', mode: 'live', bestOf: 1, difficulty: 'expert', stake: { kind: 'text', text: '煮宵夜' },
+  }))
+  await assertSucceeds(updateMatch(db('b'), HID, vid, 'b', (m) => accept(m, 'b', Date.now())))
+  await assertFails(updateDoc(matchRef(db('a'), HID, vid), { difficulty: 'easy' }))
+  await assertFails(updateDoc(matchRef(db('b'), HID, vid), { stake: { kind: 'none' } }))
+
+  // 雙方各自抽牌、A 宣告結束並領先、B 並發重複結束 → 僅結算一次且只建一張彩頭待辦
+  await assertSucceeds(updateMatch(db('a'), HID, vid, 'a', (m) => klondikeVersusMove(m, 'a', { type: 'draw' }, Date.now())))
+  await assertSucceeds(updateMatch(db('a'), HID, vid, 'a', (m) => klondikeVersusEnd(m, 'a', Date.now())))
+  await Promise.all([
+    updateMatch(db('b'), HID, vid, 'b', (m) => klondikeVersusEnd(m, 'b', Date.now() + 100)),
+    updateMatch(db('b'), HID, vid, 'b', (m) => klondikeVersusEnd(m, 'b', Date.now() + 100)),
+  ])
+  const vm = await read(HID, vid)
+  assert.equal(vm.status, 'done')
+  assert.equal(await resultCards(vid), 1)
+  // 完局後鎖定不可再改
+  await assertFails(updateDoc(matchRef(db('a'), HID, vid), { winner: 'b' }))
+
+  // 2. 共用一局合作清牌：kind='coop', games=['klondike']，禁止設彩頭，moveSeq 防覆蓋，互認結束不派彩頭
+  await assertFails(setDoc(doc(db('a'), 'households', HID, 'matches', 'bad_coop_stake'), {
+    kind: 'coop', games: ['klondike'], mode: 'live', bestOf: 1, difficulty: 'easy', players: ['a', 'b'], createdBy: 'a',
+    stake: { kind: 'text', text: '不可有彩頭' }, accepted: ['a'], status: 'pending', seed: 1, round: 0, rounds: {},
+    turnAt: null, cancelVotes: [], winner: null, endReason: null, endedAt: null, stakeResult: null, score: 0,
+    hb: {}, live: {}, createdAt: serverTimestamp(),
+  }))
+
+  const cid = await assertSucceeds(createMatch(db('a'), HID, 'a', 'b', {
+    choice: 'klondike', kind: 'coop', mode: 'live', bestOf: 1, difficulty: 'easy', stake: { kind: 'none' },
+  }))
+  await assertSucceeds(updateMatch(db('b'), HID, cid, 'b', (m) => accept(m, 'b', Date.now())))
+  // 同時以 expectedSeq=0 操作 → 只有一方成功，另一方被拒絕返回 null，moveSeq 恰為 1
+  const [rA, rB] = await Promise.all([
+    updateMatch(db('a'), HID, cid, 'a', (m) => klondikeCoopMove(m, 'a', { type: 'draw' }, 0, Date.now())),
+    updateMatch(db('b'), HID, cid, 'b', (m) => klondikeCoopMove(m, 'b', { type: 'draw' }, 0, Date.now())),
+  ])
+  assert.equal([rA, rB].filter(Boolean).length, 1, 'exactly one concurrent coop move succeeds for same moveSeq')
+  assert.equal(current(await read(HID, cid))!.klondike!.coop!.moveSeq, 1)
+
+  // 雙方互認結束合作局 → 純合作無勝負、無彩頭
+  await assertSucceeds(updateMatch(db('a'), HID, cid, 'a', (m) => klondikeCoopPropose(m, 'a', 'end', Date.now())))
+  await assertSucceeds(updateMatch(db('b'), HID, cid, 'b', (m) => klondikeCoopRespond(m, 'b', true, Date.now())))
+  const cm = await read(HID, cid)
+  assert.equal(cm.status, 'done')
+  assert.equal(cm.winner, null)
+  assert.equal(cm.stakeResult, null)
+
+  // 3. 跨家庭 (c) 與未登入 (anon) 嚴格隔離
+  const c = db('c')
+  const anon = env.unauthenticatedContext().firestore() as unknown as Firestore
+  await assertFails(getDoc(matchRef(c, HID, vid)))
+  await assertFails(getDoc(matchRef(c, HID, cid)))
+  await assertFails(updateDoc(matchRef(c, HID, cid), { score: 999 }))
+  await assertFails(getDoc(matchRef(anon, HID, cid)))
+  await assertFails(createMatch(c, HID, 'c', 'a', {
+    choice: 'klondike', kind: 'coop', mode: 'live', bestOf: 1, difficulty: 'easy', stake: { kind: 'none' },
   }))
 })

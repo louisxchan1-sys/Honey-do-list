@@ -14,6 +14,7 @@ export function GameArt({ game, size = 76 }: { game: GameId; size?: number }) {
           {game === 'pinball' && <><stop offset="0%" stopColor="#0d132b" /><stop offset="55%" stopColor="#1e1b4b" /><stop offset="100%" stopColor="#3b1654" /></>}
           {game === 'memory' && <><stop offset="0%" stopColor="#352552" /><stop offset="55%" stopColor="#4f3774" /><stop offset="100%" stopColor="#261a3c" /></>}
           {game === 'numrace' && <><stop offset="0%" stopColor="#081326" /><stop offset="55%" stopColor="#12274d" /><stop offset="100%" stopColor="#0b1d38" /></>}
+          {game === 'klondike' && <><stop offset="0%" stopColor="#1f753a" /><stop offset="55%" stopColor="#175a2b" /><stop offset="100%" stopColor="#0e3b1c" /></>}
           {game === 'draw' && <><stop offset="0%" stopColor="#fdf1dc" /><stop offset="100%" stopColor="#e8c39e" /></>}
         </linearGradient>
         <radialGradient id="stone-black" cx="32%" cy="28%" r="70%">
@@ -184,6 +185,38 @@ export function GameArt({ game, size = 76 }: { game: GameId; size?: number }) {
             <rect x="-13" y="-2" width="26" height="9" rx="4.5" fill="#0f172a" stroke="#00f0ff" strokeWidth="1.5" />
             <path d="M-8 2.5h6M2 2.5h6" stroke="#00f0ff" strokeWidth="2.2" strokeLinecap="round" />
             <path d="M-2.5 11q2.5 2 5 0" stroke="#334155" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+          </g></g>
+        </g>
+      )}
+
+      {game === 'klondike' && (
+        <g>
+          {/* 綠絨收牌位 A 水印框 */}
+          <rect x="10" y="10" width="22" height="28" rx="4" fill="#236f39" stroke="#e5f4e8" strokeWidth="1.4" opacity="0.88" />
+          <text x="21" y="29" fontSize="14" fontWeight="900" fill="#d9f0df" textAnchor="middle" opacity="0.65">A</text>
+          {/* 紅心 A 與黑桃 K 交疊紙牌 */}
+          <g transform="translate(26 58) rotate(-10)">
+            <rect x="-14" y="-20" width="28" height="38" rx="4.5" fill="#ffffff" stroke="#d4d8df" strokeWidth="1.2" />
+            <text x="-9" y="-9" fontSize="10" fontWeight="900" fill="#d62828">A</text>
+            <path d="M0 9-6 3c-2-2-2-5 0-7 1.7-1.6 4.4-1.6 6 0 1.6-1.6 4.3-1.6 6 0 2 2 2 5 0 7L0 9Z" fill="#d62828" />
+          </g>
+          <g transform="translate(68 58) rotate(10)">
+            <rect x="-14" y="-20" width="28" height="38" rx="4.5" fill="#ffffff" stroke="#d4d8df" strokeWidth="1.2" />
+            <text x="-9" y="-9" fontSize="10" fontWeight="900" fill="#161b26">K</text>
+            <path d="M0-5C-4-1-7 2-7 5c0 2.2 1.6 3.7 3.6 3.7 1.2 0 2.2-.5 2.7-1.4-.1 1.5-.7 2.7-1.9 3.7h5.2c-1.2-1-1.8-2.2-1.9-3.7.5.9 1.5 1.4 2.7 1.4 2 0 3.6-1.5 3.6-3.7 0-3-3-6-7-10Z" fill="#161b26" />
+          </g>
+          {/* 領結小貓發牌師 */}
+          <g transform="translate(48 36)"><g className="art-cat">
+            <path d="M-13-4l2-12 8 7zM13-4l-2-12-8 7z" fill="#f2a65a" />
+            <path d="M-10-5l1-7 5 4.5zM10-5l-1-7-5 4.5z" fill="#f8cbb3" />
+            <ellipse cx="0" cy="4" rx="15" ry="12.5" fill="#f5b36d" />
+            <circle cx="-5.2" cy="3" r="2.1" fill="#1e1b18" />
+            <circle cx="5.2" cy="3" r="2.1" fill="#1e1b18" />
+            <circle cx="-4.6" cy="2.3" r="0.75" fill="#fff" />
+            <circle cx="5.8" cy="2.3" r="0.75" fill="#fff" />
+            <path d="M-2.2 7.8q2.2 2 4.4 0" stroke="#1e1b18" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+            <path d="M-7 16 0 13 7 16 7 21 0 18-7 21Z" fill="#d62828" />
+            <circle cx="0" cy="15.5" r="2" fill="#facc15" />
           </g></g>
         </g>
       )}

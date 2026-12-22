@@ -31,6 +31,11 @@ export type Sound =
   | 'countdown'
   | 'go'
   | 'cardFlip'
+  | 'cardDeal'
+  | 'cardPlace'
+  | 'cardFoundation'
+  | 'cardUndo'
+  | 'cardHint'
   | 'peek'
   | 'cardSwap'
   | 'laser'
@@ -63,6 +68,11 @@ const VIBRATE: Partial<Record<Sound, number | number[]>> = {
   countdown: 8,
   go: [16, 24, 24],
   cardFlip: 7,
+  cardDeal: [6, 18, 6],
+  cardPlace: 8,
+  cardFoundation: 10,
+  cardUndo: 6,
+  cardHint: [8, 18, 8],
   peek: [10, 20, 14],
   cardSwap: [14, 22, 14],
   laser: 8,
@@ -238,6 +248,30 @@ export function sfx(kind: Sound, opts?: SfxOptions) {
       case 'cardFlip':
         noiseBurst(c, t, 0.035, 2400, 1.4, 0.14)
         tone(c, 460, t, 0.055, { type: 'triangle', gain: 0.1, endFreq: 720 })
+        break
+      case 'cardDeal':
+        [0, 0.035, 0.07, 0.105].forEach((offset, i) => {
+          noiseBurst(c, t + offset, 0.025, 2200 + i * 260, 1.6, 0.11)
+        })
+        break
+      case 'cardPlace':
+        noiseBurst(c, t, 0.028, 1400, 1.8, 0.16)
+        tone(c, 320, t, 0.045, { type: 'triangle', gain: 0.12, endFreq: 190 })
+        break
+      case 'cardFoundation': {
+        const idx = Math.min(COMBO_SCALE.length - 1, Math.max(0, (opts?.combo ?? 1) - 1))
+        const f = COMBO_SCALE[idx]
+        tone(c, f, t, 0.11, { type: 'sine', gain: 0.15, endFreq: f * 1.02 })
+        tone(c, f * 1.5, t + 0.03, 0.12, { type: 'triangle', gain: 0.09 })
+        break
+      }
+      case 'cardUndo':
+        noiseBurst(c, t, 0.03, 1800, 1.4, 0.1)
+        tone(c, 520, t, 0.07, { type: 'sine', gain: 0.09, endFreq: 330 })
+        break
+      case 'cardHint':
+        tone(c, 880, t, 0.1, { type: 'sine', gain: 0.12 })
+        tone(c, 1174.66, t + 0.06, 0.14, { type: 'triangle', gain: 0.11 })
         break
       case 'peek':
         tone(c, 740, t, 0.16, { type: 'sine', gain: 0.12, endFreq: 1180 })

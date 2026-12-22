@@ -19,6 +19,8 @@ export const galleryRef = (db: Firestore, hid: string, gid: string) => doc(galle
 
 export interface NewMatch {
   choice: GameChoice | 'draw'
+  /** 紙牌接龍可選 'versus'（同牌序對戰）或 'coop'（共用一局合作）；其餘遊戲自動決定。 */
+  kind?: 'versus' | 'coop'
   mode: Mode
   bestOf: BestOf
   difficulty?: Difficulty
@@ -28,15 +30,21 @@ export interface NewMatch {
 /** 開一場：比賽文件與聊天室邀請卡一併寫入。 */
 export async function createMatch(db: Firestore, hid: string, me: string, partner: string, cfg: NewMatch) {
   const seed = Math.floor(Math.random() * 2 ** 31)
-  const coop = cfg.choice === 'draw'
+  const coop = cfg.choice === 'draw' || (cfg.choice === 'klondike' && cfg.kind === 'coop')
   const difficulty: Difficulty = cfg.difficulty ?? 'standard'
+  const games = cfg.choice === 'draw'
+    ? ['draw']
+    : coop
+      ? ['klondike']
+      : pickGames(cfg.choice as GameChoice, cfg.mode, rng(seed))
+  const bestOf = cfg.choice === 'draw' ? 5 : coop ? 1 : cfg.bestOf
   const ref = doc(matchesCol(db, hid))
   const batch = writeBatch(db)
   batch.set(ref, {
     kind: coop ? 'coop' : 'versus',
-    games: coop ? ['draw'] : pickGames(cfg.choice as GameChoice, cfg.mode, rng(seed)),
+    games,
     mode: cfg.mode,
-    bestOf: coop ? 5 : cfg.bestOf,
+    bestOf,
     difficulty,
     players: [me, partner],
     createdBy: me,
