@@ -15,6 +15,7 @@ import { Expenses } from './components/Expenses'
 import { Albums } from './components/Albums'
 import { Calendar } from './components/Calendar'
 import { Trips } from './components/Trips'
+import { DatePlaces } from './components/DatePlaces'
 import { Us } from './components/Us'
 import { TabBar, US_PAGES, type Page, type Tab } from './components/TabBar'
 import { PetPage } from './components/Pet'
@@ -139,6 +140,13 @@ function Pages({ user, household }: { user: User; household: Household }) {
           <Games user={user} household={household} matches={matches} openMatch={openMatch} setOpenMatch={setOpenMatch} />
         ) : page === 'trips' ? (
           <Trips user={user} household={household} />
+        ) : page === 'datePlaces' ? (
+          <DatePlaces
+            user={user}
+            household={household}
+            onOpenCalendar={() => setPage('calendar')}
+            onOpenChat={() => setPage('chat')}
+          />
         ) : (
           <Albums user={user} household={household} petName={petName} />
         )}

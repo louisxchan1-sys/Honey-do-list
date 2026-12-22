@@ -14,6 +14,28 @@ import type { Household, Task } from '../lib/types'
 const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 const FIVE_MIN = 5 * 60 * 1000
+const URL_RE = /(https?:\/\/[^\s]+)/g
+
+function renderLinkedText(text: string) {
+  const parts = text.split(URL_RE)
+  if (parts.length === 1) return text
+  return parts.map((part, idx) =>
+    idx % 2 === 1 ? (
+      <a
+        key={idx}
+        className="msg-link"
+        href={part}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  )
+}
 
 const timeOf = (m: Message) => m.createdAt?.toDate?.() ?? new Date()
 const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
@@ -242,7 +264,7 @@ export function Chat({ matches, onOpenMatch, user, household, messages, reads, t
                         <TaskCard taskId={m.taskId} tasks={tasks} household={household}
                           onOpen={() => onOpenTask(m.taskId!)} />
                       )}
-                      {m.text && <p className="msg-text">{m.text}</p>}
+                      {m.text && <p className="msg-text">{renderLinkedText(m.text)}</p>}
                     </div>
                   )}
                   {reacts.length > 0 && !m.unsent && (

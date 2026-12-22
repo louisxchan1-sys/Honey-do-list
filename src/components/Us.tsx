@@ -38,6 +38,10 @@ export function Us({
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6.2" /><circle cx="9.5" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>
           購物清單
         </button>
+        <button className="tap us-date-places" onClick={() => onOpen('datePlaces')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-5.6-7-11a7 7 0 0 1 14 0c0 5.4-7 11-7 11Z" /><path d="M12 13.1 9.6 10.7a1.7 1.7 0 0 1 2.4-2.4 1.7 1.7 0 0 1 2.4 2.4Z" /></svg>
+          想去的約會地方
+        </button>
         <button className="tap" onClick={() => onOpen('pet')}>
           {pet ? <PetPortrait pet={pet} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20c0-4 3-7 7-7s7 3 7 7Z" /><path d="M7 13 6 5l4 3h4l4-3-1 8" /></svg>}
           {petName}
