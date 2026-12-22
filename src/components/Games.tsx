@@ -1,5 +1,6 @@
 // 貓咪大廳 2.0：精品立體卡片、開局難度／單局預設設定、邀請卡、對局容器、戰績與詞庫。
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { User } from 'firebase/auth'
 import { isRefinedGame } from '../lib/arcadePrefs'
 import { galleryDocId, parseDrawPayload, type GalleryItem } from '../lib/draw'
@@ -278,76 +279,90 @@ function NewMatchSheet({ preset, hid, me, partner, onClose, onCreated }: {
     )
   }
 
-  return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet new-match-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-handle" />
-        <h2>開局設定</h2>
-        <div className="chips">
-          {[...ALL, 'random', 'mixed'].map((g) => (
-            <button key={g} className={`chip ${choice === g ? 'on' : ''}`} onClick={() => selectChoice(g as GameChoice | 'draw')}>
-              {g === 'random' ? '🎲 隨機' : g === 'mixed' ? '🏆 綜合賽' : GAMES[g as GameId].name}
-            </button>
-          ))}
+  return createPortal(
+    <div className="sheet-backdrop new-match-backdrop" onClick={onClose}>
+      <div
+        className="sheet new-match-sheet"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="開局設定"
+      >
+        <div className="sheet-sticky-head">
+          <div className="sheet-handle" />
+          <h2>開局設定</h2>
         </div>
 
-        {isKlondike && (
-          <>
-            <span className="label">玩法模式</span>
-            <div className="segmented">
-              <button className={klondikeKind === 'versus' ? 'on' : ''} onClick={() => { sfx('tap'); setKlondikeKind('versus') }}>
-                同牌序對戰
+        <div className="sheet-scroll-body">
+          <div className="chips">
+            {[...ALL, 'random', 'mixed'].map((g) => (
+              <button type="button" key={g} className={`chip ${choice === g ? 'on' : ''}`} onClick={() => selectChoice(g as GameChoice | 'draw')}>
+                {g === 'random' ? '🎲 隨機' : g === 'mixed' ? '🏆 綜合賽' : GAMES[g as GameId].name}
               </button>
-              <button className={klondikeKind === 'coop' ? 'on' : ''} onClick={() => { sfx('tap'); setKlondikeKind('coop') }}>
-                共用一局合作
+            ))}
+          </div>
+
+          {isKlondike && (
+            <>
+              <span className="label">玩法模式</span>
+              <div className="segmented">
+                <button type="button" className={klondikeKind === 'versus' ? 'on' : ''} onClick={() => { sfx('tap'); setKlondikeKind('versus') }}>
+                  同牌序對戰
+                </button>
+                <button type="button" className={klondikeKind === 'coop' ? 'on' : ''} onClick={() => { sfx('tap'); setKlondikeKind('coop') }}>
+                  共用一局合作
+                </button>
+              </div>
+            </>
+          )}
+
+          <span className="label">{coop ? '同步方式' : '對戰方式'}</span>
+          <div className="segmented">
+            <button type="button" className={m === 'live' ? 'on' : ''} onClick={() => { sfx('tap'); setMode('live') }}>即時{coop ? '同步' : '對戰'}</button>
+            <button type="button" className={m === 'async' ? 'on' : ''} disabled={liveOnly} onClick={() => { sfx('tap'); setMode('async') }}>非同步</button>
+          </div>
+          {m === 'async' && <p className="muted small">48 小時內未行動將作廢。</p>}
+
+          {!coop && (
+            <>
+              <span className="label">賽制</span>
+              <div className="segmented">
+                {!mixed && (
+                  <button type="button" className={effectiveBestOf === 1 ? 'on' : ''} onClick={() => { sfx('tap'); setBestOf(1) }}>單局快玩</button>
+                )}
+                <button type="button" className={effectiveBestOf === 3 ? 'on' : ''} onClick={() => { sfx('tap'); setBestOf(3) }}>三局兩勝</button>
+                <button type="button" className={effectiveBestOf === 5 ? 'on' : ''} onClick={() => { sfx('tap'); setBestOf(5) }}>五局三勝</button>
+              </div>
+            </>
+          )}
+
+          <span className="label">{choice === 'draw' ? '詞庫難度' : '共用難度'}</span>
+          <div className="segmented diff-seg">
+            {DIFFICULTIES.map((d) => (
+              <button type="button" key={d} className={difficulty === d ? `on diff-${d}` : ''} onClick={() => { sfx('tap'); setDifficulty(d) }}>
+                {DIFFICULTY_LABEL[d]}
               </button>
-            </div>
-          </>
-        )}
+            ))}
+          </div>
+          {ruleSummary && <p className="rule-note">{ruleSummary}</p>}
 
-        <span className="label">{coop ? '同步方式' : '對戰方式'}</span>
-        <div className="segmented">
-          <button className={m === 'live' ? 'on' : ''} onClick={() => { sfx('tap'); setMode('live') }}>即時{coop ? '同步' : '對戰'}</button>
-          <button className={m === 'async' ? 'on' : ''} disabled={liveOnly} onClick={() => { sfx('tap'); setMode('async') }}>非同步</button>
+          {!coop && (
+            <>
+              <span className="label">彩頭</span>
+              <StakeEditor stake={stake} onChange={setStake} />
+            </>
+          )}
         </div>
-        {m === 'async' && <p className="muted small">48 小時內未行動將作廢。</p>}
 
-        {!coop && (
-          <>
-            <span className="label">賽制</span>
-            <div className="segmented">
-              {!mixed && (
-                <button className={effectiveBestOf === 1 ? 'on' : ''} onClick={() => { sfx('tap'); setBestOf(1) }}>單局快玩</button>
-              )}
-              <button className={effectiveBestOf === 3 ? 'on' : ''} onClick={() => { sfx('tap'); setBestOf(3) }}>三局兩勝</button>
-              <button className={effectiveBestOf === 5 ? 'on' : ''} onClick={() => { sfx('tap'); setBestOf(5) }}>五局三勝</button>
-            </div>
-          </>
-        )}
-
-        <span className="label">{choice === 'draw' ? '詞庫難度' : '共用難度'}</span>
-        <div className="segmented diff-seg">
-          {DIFFICULTIES.map((d) => (
-            <button key={d} className={difficulty === d ? `on diff-${d}` : ''} onClick={() => { sfx('tap'); setDifficulty(d) }}>
-              {DIFFICULTY_LABEL[d]}
-            </button>
-          ))}
-        </div>
-        {ruleSummary && <p className="rule-note">{ruleSummary}</p>}
-
-        {!coop && (
-          <>
-            <span className="label">彩頭</span>
-            <StakeEditor stake={stake} onChange={setStake} />
-          </>
-        )}
-
-        <div className="sheet-actions">
-          <button className="btn ghost" onClick={onClose}>取消</button>
-          <button className="btn primary" disabled={busy || (!coop && !validStake(stake))} onClick={submit}>發出邀請</button>
+        <div className="sheet-sticky-foot">
+          <div className="sheet-actions">
+            <button type="button" className="btn ghost" onClick={onClose}>取消</button>
+            <button type="button" className="btn primary" disabled={busy || (!coop && !validStake(stake))} onClick={submit}>發出邀請</button>
+          </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

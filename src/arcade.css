@@ -18,10 +18,46 @@
   border-radius: 10px; line-height: 1.45;
 }
 
-/* 開局設定面板精簡垂直節奏：390×844 下主按鈕完整顯眼無需多餘捲動 */
-.new-match-sheet {
+/* 開局設定與遊戲彈窗固定頂底三段式結構：iOS Safari / WebKit 下底部主操作鍵永遠固定可見不被捲走或遮擋 */
+.new-match-backdrop { z-index: 80; }
+.sheet-sticky-head {
+  flex: 0 0 auto;
+  padding: 10px 16px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sheet-scroll-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 10px 16px 12px;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
-  padding: 8px 16px calc(16px + var(--safe-bottom));
+}
+.sheet-sticky-foot {
+  flex: 0 0 auto;
+  padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  box-shadow: 0 -4px 12px rgb(60 40 20 / 0.05);
+}
+.sheet-sticky-foot .sheet-actions { margin-top: 0; }
+
+.new-match-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  max-height: 86vh;
+  max-height: min(86dvh, calc(100svh - 24px));
+  overflow: hidden;
 }
 .new-match-sheet .sheet-handle { margin-bottom: 0; }
 .new-match-sheet h2 { font-size: 18px; }
@@ -33,8 +69,7 @@
 .new-match-sheet .rule-note { padding: 6px 10px; font-size: 12px; }
 .new-match-sheet .stake-edit { gap: 6px; }
 .new-match-sheet .field { height: 40px; padding: 0 12px; font-size: 14px; }
-.new-match-sheet .sheet-actions { margin-top: 4px; }
-.new-match-sheet .sheet-actions .btn { height: 42px; }
+.new-match-sheet .sheet-actions .btn { height: 44px; }
 
 .match-meta-pills { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .match-row-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -120,11 +155,15 @@
 .stat-metrics span { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* 教學彈窗 */
-.tut-backdrop { z-index: 40; }
-.tut-sheet { gap: 14px; }
+.tut-backdrop { z-index: 85; }
+.tut-sheet {
+  display: flex; flex-direction: column; gap: 0; padding: 0;
+  max-height: 86vh; max-height: min(86dvh, calc(100svh - 24px)); overflow: hidden;
+}
 .tut-head { display: flex; align-items: center; gap: 12px; }
-.tut-head h2 { font-size: 20px; margin-bottom: 4px; }
+.tut-head h2 { font-size: 19px; margin-bottom: 4px; }
 .tut-skip { margin-left: auto; font-weight: 700; }
+.tut-confirm { width: 100%; height: 46px; }
 .tut-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .tut-step {
   display: flex; align-items: flex-start; gap: 12px; padding: 12px; border-radius: 14px;
@@ -136,7 +175,7 @@
 
 /* 進場 VS 倒數演出 */
 .intro-overlay {
-  position: fixed; inset: 0; z-index: 45; display: grid; place-items: center;
+  position: fixed; inset: 0; z-index: 88; display: grid; place-items: center;
   background: rgb(22 18 28 / 0.72); backdrop-filter: blur(6px); animation: fade 0.15s;
 }
 .intro-card {
@@ -924,8 +963,12 @@
 }
 .gallery-entry-arrow { font-size: 20px; color: #8c7c6d; font-weight: 700; margin-left: 2px; }
 
-.gallery-backdrop { z-index: 55; }
-.gallery-sheet { position: relative; z-index: 1; gap: 12px; max-height: 88dvh; }
+.gallery-backdrop { z-index: 90; }
+.gallery-sheet {
+  position: relative; z-index: 1; display: flex; flex-direction: column; gap: 0; padding: 0;
+  max-height: 88vh; max-height: min(88dvh, calc(100svh - 24px)); overflow: hidden;
+}
+.gallery-scroll-pad { padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 .gallery-head { display: flex; align-items: center; gap: 8px; }
 .gallery-head h2 { font-size: 20px; }
 .gallery-close { margin-left: auto; font-weight: 700; }
@@ -1125,11 +1168,29 @@
   text-align: center;
 }
 
-/* 綠絨牌枱主體（放長撐滿手機中段視窗，長牌列自然往下延展不裁切，360/390 零溢出） */
+/* 綠絨牌枱主體（精準扣減頂部工具列、底部分頁列與 iOS 安全區，保持牌枱充實同時讓底部按鈕完整高於分頁列） */
+.app-scroll:has(.kl-stage) .us-back {
+  margin-top: calc(2px + env(safe-area-inset-top, 0px));
+  min-height: 32px;
+  padding: 2px 6px;
+}
+.games:has(.kl-stage) {
+  padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+}
+.games:has(.kl-stage) .topbar {
+  padding: 2px 14px 4px;
+}
+.kl-stage .arcade-toolbar {
+  margin: 0 8px 2px;
+  padding: 4px 6px;
+}
+
 .kl-table {
+  --kl-gap: 4px;
   margin: 0 6px;
-  padding: 11px 6px 16px;
-  min-height: clamp(410px, calc(100dvh - 336px), 600px);
+  padding: 10px 6px 14px;
+  min-height: clamp(290px, calc(100vh - 375px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 490px);
+  min-height: clamp(290px, calc(100dvh - 375px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 490px);
   border-radius: 18px;
   background:
     radial-gradient(ellipse 85% 65% at 50% 24%, var(--kl-felt-1) 0%, var(--kl-felt-2) 100%);
@@ -1137,7 +1198,7 @@
   box-shadow: inset 0 2px 14px rgb(0 0 0 / 0.34), 0 8px 18px rgb(0 0 0 / 0.16);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   box-sizing: border-box;
   user-select: none;
   -webkit-user-select: none;
@@ -1147,30 +1208,44 @@
 .kl-top-row {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
+  gap: var(--kl-gap);
   align-items: stretch;
 }
 .kl-tableau {
   flex: 1;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
+  gap: var(--kl-gap);
   align-items: start;
 }
 
+/* WebKit 100% 穩定之 1 : 1.45 撲克牌比例撐開器（完全避開 Safari Grid/Button aspect-ratio 壓扁陷阱） */
+.kl-ratio-spacer {
+  display: block;
+  width: 100%;
+  height: 0;
+  padding-top: 145%;
+  pointer-events: none;
+}
+
 .kl-slot {
+  display: block;
   position: relative;
-  aspect-ratio: 5 / 7.25;
+  width: 100%;
+  min-width: 0;
+  height: auto;
   border-radius: 7px;
   background: var(--kl-slot-bg);
   border: 1.5px solid var(--kl-slot-border);
-  display: grid;
-  place-items: center;
   padding: 0;
   box-sizing: border-box;
   transition: box-shadow 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
 }
 .kl-ace-mark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
   font-size: 24px;
   font-weight: 900;
   color: rgb(255 255 255 / 0.28);
@@ -1181,6 +1256,8 @@
 .kl-waste-area {
   grid-column: span 2;
   position: relative;
+  width: 100%;
+  min-width: 0;
   height: 100%;
   min-height: 100%;
 }
@@ -1207,9 +1284,14 @@
   pointer-events: none;
 }
 .kl-recycle-icon {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
   font-size: 22px;
   font-weight: 900;
   color: rgb(255 255 255 / 0.85);
+  pointer-events: none;
 }
 .kl-recycle-badge {
   position: absolute;
@@ -1234,23 +1316,30 @@
   transition: box-shadow 0.14s ease;
 }
 .kl-col-empty {
+  display: block;
+  position: relative;
   width: 100%;
-  aspect-ratio: 5 / 7.25;
   border-radius: 7px;
   border: 1.5px dashed rgb(255 255 255 / 0.34);
   background: rgb(255 255 255 / 0.04);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.kl-empty-mark {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
   font-size: 18px;
   font-weight: 900;
   color: rgb(255 255 255 / 0.22);
-  pointer-events: none;
 }
 
-/* 紙牌本體（1 : 1.45 經典比例） */
+/* 紙牌本體（1 : 1.45 經典比例，純 padding-top 驅動不依賴 WebKit aspect-ratio） */
 .kl-card {
+  position: relative;
+  display: block;
   width: 100%;
-  aspect-ratio: 5 / 7.25;
   border-radius: 6.5px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
@@ -1261,14 +1350,20 @@
   cursor: pointer;
   transition: box-shadow 0.12s ease, transform 0.12s ease, opacity 0.12s ease;
 }
+.kl-card > .kl-card-face,
+.kl-card > .kl-card-back {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 .kl-card.face-down { cursor: default; touch-action: pan-y; }
 .kl-card-abs { position: absolute; inset: 0; width: 100%; height: 100%; }
 .kl-card.kl-waste-card {
   position: absolute;
   top: 0;
-  width: calc((100% - 4px) / 2);
+  width: calc((100% - var(--kl-gap)) / 2);
   height: 100%;
-  aspect-ratio: auto;
 }
 .kl-tab-card { position: absolute; left: 0; right: 0; }
 
@@ -1385,9 +1480,9 @@
   box-shadow: 0 10px 22px rgb(0 0 0 / 0.42);
 }
 
-/* 底部精簡動作列（緊湊承接放長牌枱並留安全距避開五個底部分頁） */
+/* 底部精簡動作列（緊湊承接牌枱並留安全距避開五個底部分頁） */
 .kl-controls {
-  margin: 4px 6px 2px;
+  margin: 4px 6px 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1396,11 +1491,13 @@
 }
 .kl-controls .btn-sm {
   height: 34px;
-  padding: 0 11px;
+  padding: 0 10px;
   font-size: 12.5px;
+  white-space: nowrap;
 }
 .games:has(.kl-stage) .cancel-vote {
-  margin: 4px auto 10px;
+  margin: 2px auto 4px;
+  padding: 4px 8px;
 }
 .kl-auto-btn {
   background: linear-gradient(135deg, #f59e0b, #eab308);
@@ -1422,16 +1519,16 @@
   color: #991b1b;
 }
 
-/* 360px 窄屏手機微調：放長牌枱同時保持七列與大字清晰絕不溢出 */
+/* 360px / 375px 小屏手機微調：維持充實牌枱同時確保底部按鈕與分頁列零遮擋 */
 @media (max-width: 375px) {
   .kl-table {
+    --kl-gap: 3px;
     margin: 0 4px;
-    padding: 8px 4px 14px;
-    min-height: clamp(365px, calc(100dvh - 325px), 520px);
-    gap: 9px;
+    padding: 8px 4px 12px;
+    min-height: clamp(255px, calc(100vh - 365px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 430px);
+    min-height: clamp(255px, calc(100dvh - 365px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 430px);
+    gap: 8px;
   }
-  .kl-top-row, .kl-tableau { gap: 3px; }
-  .kl-card.kl-waste-card { width: calc((100% - 3px) / 2); }
   .kl-card-face { padding: 1.5px 2px 2px; }
   .kl-rank { font-size: 14.5px; }
   .kl-rank.ten { font-size: 13px; letter-spacing: -0.12em; }
@@ -1439,4 +1536,6 @@
   .kl-ace-mark { font-size: 20px; }
   .kl-hud { margin: 0 4px; padding: 6px 8px; }
   .kl-hud-stats { font-size: 11.5px; }
+  .kl-controls { gap: 4px; margin: 3px 4px 0; }
+  .kl-controls .btn-sm { height: 32px; padding: 0 8px; font-size: 12px; }
 }
