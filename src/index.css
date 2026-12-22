@@ -414,6 +414,7 @@ body.typing .tabbar { display: none; }
 .bubble.selected { transform: scale(1.02); box-shadow: 0 4px 14px rgb(60 40 20 / 0.18); }
 .bubble.unsent { background: transparent !important; color: var(--muted) !important; border: 1.5px dashed var(--line); font-size: 14px; cursor: default; box-shadow: none !important; }
 .msg-text { white-space: pre-wrap; }
+.msg-link { color: inherit; text-decoration: underline; word-break: break-all; }
 .bubble .mention { margin: 2px 0 6px; }
 .bubble .mention + .msg-text { margin-top: 0; }
 .msg-time { font-size: 11px; color: var(--muted); margin: 3px 6px 0; }
@@ -610,7 +611,9 @@ body.typing .tabbar { display: none; }
 .us-menu svg { width: 36px; height: 36px; padding: 7px; border-radius: 12px; background: var(--partner-bg); fill: none; stroke: var(--partner); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .us-menu button:nth-child(2) svg { background: var(--both-bg); stroke: var(--both); }
 .us-menu button:nth-child(3) svg { background: var(--me-bg); stroke: var(--me); }
-.us-menu button:nth-child(4) svg { background: #fff1d6; stroke: var(--brand-ink); }
+.us-menu button.us-date-places svg { background: #ffe4de; stroke: var(--brand); }
+.us-menu button:nth-child(5) svg { background: #fff1d6; stroke: var(--brand-ink); }
+.us-menu button:nth-child(6) svg { background: #e8eff8; stroke: #4f86b8; }
 .us-menu button:last-child svg { background: var(--bg); stroke: var(--muted); }
 .us-back { display: block; margin: calc(6px + env(safe-area-inset-top, 0px)) 0 0 max(20px, 50% - 260px); min-height: 44px; }
 .us-back + .app, .us-back + .app > .topbar { padding-top: 0; }
@@ -788,4 +791,167 @@ body.typing .tabbar { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .task:has(.check), .check, .tabbar svg, .tap, .sheet, .sheet-backdrop, .pet-cat *, .pet-fill { animation: none; transition: none; }
+}
+
+/* ---------- 想去的約會地方 ---------- */
+.date-toast {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 8px 20px 0; padding: 10px 12px; border-radius: 12px;
+  background: var(--me-bg); color: var(--me); font-size: 14px; font-weight: 600;
+}
+.date-toast-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.date-toast-actions .link { padding: 4px 6px; font-weight: 700; }
+.date-toast-close { width: 28px; height: 28px; border-radius: 50%; color: var(--me); font-size: 14px; }
+
+.date-draw-bar { margin: 12px 20px 0; }
+.date-draw-trigger {
+  width: 100%; display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; border-radius: 14px; font-weight: 700; font-size: 15px;
+  background: linear-gradient(135deg, #fff2e8, #ffe5dd);
+  border: 1.5px solid #f4c8ba; color: var(--brand-ink);
+  box-shadow: 0 2px 6px rgb(226 114 91 / 0.12);
+}
+.date-draw-go { font-size: 14px; font-weight: 700; }
+
+.date-filter-row { padding-bottom: 4px; scrollbar-width: none; }
+.date-region-row { padding-top: 6px; padding-bottom: 6px; scrollbar-width: none; }
+.date-filter-row::-webkit-scrollbar, .date-region-row::-webkit-scrollbar { display: none; }
+.date-chip-mutual { border-color: #ebc2cf; color: var(--partner); }
+.date-chip-mutual.on { background: var(--partner); border-color: var(--partner); color: #fff; }
+
+.date-list { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.date-card {
+  background: var(--card); border-radius: var(--radius); padding: 14px;
+  box-shadow: 0 1px 3px rgb(60 40 20 / 0.07);
+  border: 1.5px solid transparent; display: flex; flex-direction: column; gap: 8px;
+  min-width: 0;
+}
+.date-card.mutual { border-color: #f0bfd0; background: linear-gradient(180deg, #fffafc, var(--card) 55%); }
+.date-card-top { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.date-card-main {
+  flex: 1; min-width: 0; text-align: left; display: flex; flex-direction: column; gap: 6px;
+}
+.date-card-title {
+  display: flex; align-items: baseline; gap: 6px; font-size: 16px; font-weight: 700;
+  line-height: 1.35; word-break: break-word;
+}
+.date-meta-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.date-heart-btn {
+  flex: none; width: 40px; height: 40px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 20px; line-height: 1;
+  background: var(--bg); border: 1.5px solid var(--line); color: var(--muted);
+  transition: transform 0.14s ease, background 0.2s, border-color 0.2s;
+}
+.date-heart-btn.on { background: var(--partner-bg); border-color: #e9b4c5; color: var(--partner); }
+.date-heart-btn:active { transform: scale(0.86); }
+
+.date-card-addr { font-size: 13px; color: var(--muted); line-height: 1.4; word-break: break-word; }
+.date-card-note {
+  font-size: 14px; color: var(--ink); line-height: 1.45; white-space: pre-wrap; word-break: break-word;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+.date-card-reviews {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px 10px;
+  border-radius: 12px; background: var(--bg); font-size: 13px;
+}
+.date-card-review-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; line-height: 1.4; }
+.date-review-stars { color: #e29b24; letter-spacing: 0.04em; font-weight: 700; }
+.date-revisit-tag {
+  font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+  background: var(--both-bg); color: var(--both);
+}
+.date-review-text { color: var(--ink); word-break: break-word; }
+
+.date-card-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+.date-act {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  height: 32px; padding: 0 10px; border-radius: 999px;
+  background: var(--bg); border: 1px solid var(--line); color: var(--ink);
+  font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.date-act.accent { background: var(--me-bg); border-color: #cce1d1; color: var(--me); }
+.date-act:disabled { opacity: 0.45; }
+
+.date-empty {
+  margin: 18px auto; padding: 36px 16px; border-radius: var(--radius);
+  border: 1.5px dashed #e4cebd; background: linear-gradient(#fffcf7, transparent);
+  align-items: center; gap: 12px;
+}
+.date-empty-btn { height: 42px; padding: 0 18px; font-size: 15px; }
+
+.date-maps-box { display: flex; flex-direction: column; gap: 8px; }
+.date-maps-ok { font-size: 13px; font-weight: 600; color: var(--me); }
+.date-maps-fallback {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px dashed var(--line);
+  font-size: 13px; color: var(--muted);
+}
+.date-maps-fallback .link { padding: 0; font-size: 13px; font-weight: 700; text-decoration: none; }
+.date-url-tag {
+  margin-left: 8px; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+  background: var(--both-bg); color: var(--both);
+}
+
+.date-draw-stage {
+  min-height: 112px; padding: 16px; border-radius: var(--radius);
+  background: var(--card); border: 1.5px solid var(--line);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+}
+.date-draw-stage.rolling { border-color: var(--brand); background: #fff6f1; }
+.date-draw-stage.picked { border-color: #f0bfd0; background: #fff9fb; align-items: stretch; text-align: left; }
+.date-draw-roll { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.date-draw-dice { font-size: 32px; display: inline-block; animation: date-shake 0.35s infinite; }
+.date-draw-roll strong { font-size: 18px; color: var(--brand-ink); word-break: break-word; }
+.date-draw-count { font-size: 14px; font-weight: 600; color: var(--muted); }
+.date-draw-result { display: flex; flex-direction: column; gap: 8px; }
+.date-draw-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.date-draw-name { font-size: 20px; font-weight: 800; line-height: 1.3; word-break: break-word; }
+.date-draw-note { font-size: 14px; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+.date-draw-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.date-mini-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  height: 40px; padding: 0 12px; font-size: 14px; text-decoration: none; color: var(--ink);
+}
+
+.date-stars { display: flex; align-items: center; gap: 6px; }
+.date-star {
+  width: 40px; height: 40px; border-radius: 12px; background: var(--card);
+  border: 1.5px solid var(--line); font-size: 22px; color: #d6cbbb;
+  display: grid; place-items: center;
+}
+.date-star.on { color: #e29b24; border-color: #f1ce86; background: #fff8e6; }
+
+.date-partner-review {
+  padding: 12px; border-radius: 12px; background: var(--partner-bg);
+  display: flex; flex-direction: column; gap: 4px; font-size: 14px;
+}
+.date-review-meta { display: flex; align-items: center; gap: 8px; color: #e29b24; font-weight: 700; }
+
+.date-time-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 8px; }
+.date-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.date-detail-head h2 { flex: 1; min-width: 0; word-break: break-word; line-height: 1.3; }
+.date-detail-line { font-size: 14px; color: var(--muted); word-break: break-word; }
+.date-detail-note { font-size: 15px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.date-reviews-box { display: flex; flex-direction: column; gap: 8px; }
+.date-review-item {
+  padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 4px; font-size: 14px;
+}
+.date-review-item.me { border-left: 3px solid var(--me); }
+.date-review-item.partner { border-left: 3px solid var(--partner); }
+.date-review-top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.date-detail-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+@keyframes date-shake {
+  0%, 100% { transform: rotate(-10deg) scale(1); }
+  50% { transform: rotate(10deg) scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .date-draw-dice { animation: none; }
+}
+@media (max-width: 360px) {
+  .date-time-grid { grid-template-columns: 1fr; }
+  .date-detail-actions { grid-template-columns: 1fr; }
 }

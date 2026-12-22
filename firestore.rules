@@ -147,6 +147,54 @@ service cloud.firestore {
             || (request.resource.data.boughtBy == uid() && request.resource.data.boughtAt == request.time));
       }
 
+      // 想去的約會地方：兩人共用收藏與去過打卡。每人只可改動自己嘅「想去」心心同自己嘅簡評。
+      match /datePlaces/{placeId} {
+        function validReview(r) {
+          return r is map
+            && r.keys().hasOnly(['rating', 'revisit', 'comment', 'updatedAt'])
+            && r.keys().hasAll(['rating', 'revisit', 'comment'])
+            && (r.rating == null || (r.rating is int && r.rating >= 1 && r.rating <= 5))
+            && (r.revisit == null || r.revisit in ['yes', 'maybe', 'no'])
+            && r.comment is string && r.comment.size() <= 200
+            && (!('updatedAt' in r) || r.updatedAt is number);
+        }
+        function validDatePlace(p) {
+          return p.keys().hasOnly(['name', 'category', 'region', 'customRegion', 'address', 'sourceUrl', 'placeId', 'lat', 'lng', 'note', 'status', 'wants', 'visitedDate', 'reviews', 'createdBy', 'createdAt', 'updatedAt'])
+            && p.keys().hasAll(['name', 'category', 'region', 'customRegion', 'address', 'sourceUrl', 'placeId', 'lat', 'lng', 'note', 'status', 'wants', 'visitedDate', 'reviews', 'createdBy', 'createdAt', 'updatedAt'])
+            && p.name is string && p.name.size() > 0 && p.name.size() <= 80
+            && p.category in ['food', 'spot', 'activity', 'night', 'indoor', 'other']
+            && p.region in ['hk', 'kln', 'nt', 'islands', 'overseas', 'custom']
+            && p.customRegion is string && p.customRegion.size() <= 30
+            && p.address is string && p.address.size() <= 200
+            && p.sourceUrl is string && p.sourceUrl.size() <= 500
+            && (p.sourceUrl == '' || p.sourceUrl.matches('https?://.+'))
+            && (p.placeId == null || (p.placeId is string && p.placeId.size() <= 128))
+            && (p.lat == null || (p.lat is number && p.lat >= -90 && p.lat <= 90))
+            && (p.lng == null || (p.lng is number && p.lng >= -180 && p.lng <= 180))
+            && p.note is string && p.note.size() <= 500
+            && p.status in ['want', 'visited']
+            && p.wants is map && p.wants.size() <= 2
+            && (!(uid() in p.wants) || p.wants[uid()] is bool)
+            && (p.visitedDate == null || (p.visitedDate is string && p.visitedDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')))
+            && p.reviews is map && p.reviews.size() <= 2
+            && (!(uid() in p.reviews) || validReview(p.reviews[uid()]))
+            && p.createdBy is string;
+        }
+        allow read, delete: if signedIn() && isMember(hid);
+        allow create: if signedIn() && isMember(hid) && validDatePlace(request.resource.data)
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.wants.keys().hasOnly([uid()])
+          && request.resource.data.reviews.keys().hasOnly([uid()]);
+        allow update: if signedIn() && isMember(hid) && validDatePlace(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.wants.diff(resource.data.wants).affectedKeys().hasOnly([uid()])
+          && request.resource.data.reviews.diff(resource.data.reviews).affectedKeys().hasOnly([uid()]);
+      }
+
       // 聊天室訊息。只可以收回自己嘅（清空內容，唔可以刪），反應每人一個，冇得改字。
       match /messages/{mid} {
         function validNew(m) {

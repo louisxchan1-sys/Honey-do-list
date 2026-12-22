@@ -26,11 +26,45 @@ export function loadMaps(): Promise<GMaps> {
   return loading
 }
 
-type Place = { id: string; displayName: string; location: { lat(): number; lng(): number } }
+type Place = {
+  id: string
+  displayName: string
+  formattedAddress?: string
+  googleMapsURI?: string
+  location: { lat(): number; lng(): number }
+}
 
 /** 由 Places 結果整一個新地點（未有時間）。 */
 export function stopFrom(p: Place): Omit<Stop, 'id'> {
   return { placeId: p.id, name: p.displayName, lat: p.location.lat(), lng: p.location.lng(), cachedAt: Date.now() }
+}
+
+export interface DatePlaceGeo {
+  name: string
+  address: string
+  placeId: string
+  lat: number
+  lng: number
+  sourceUrl: string
+}
+
+/** 由 Places 結果帶入約會地點名稱、地址、座標同 Google Maps 連結。 */
+export function datePlaceFrom(p: Place): DatePlaceGeo {
+  const lat = p.location.lat()
+  const lng = p.location.lng()
+  const fallbackUrl = `https://www.google.com/maps/search/?${new URLSearchParams({
+    api: '1',
+    query: p.formattedAddress ? `${p.displayName} ${p.formattedAddress}` : p.displayName,
+    query_place_id: p.id,
+  })}`
+  return {
+    name: p.displayName ?? '',
+    address: p.formattedAddress ?? '',
+    placeId: p.id,
+    lat,
+    lng,
+    sourceUrl: p.googleMapsURI || fallbackUrl,
+  }
 }
 
 /** 用 placeId 重新攞名同座標（Place Details，只要 displayName＋location）。 */
