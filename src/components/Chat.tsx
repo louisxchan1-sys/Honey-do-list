@@ -199,7 +199,7 @@ export function Chat({ matches, onOpenMatch, user, household, messages, reads, t
             <div className="invite-code">{household.inviteCode}</div>
           </div>
         ) : messages === null ? (
-          <p className="muted center">載入中…</p>
+          <p role="status" className="muted center loading">載入中…</p>
         ) : messages.length === 0 ? (
           <div className="chat-empty">
             <p className="chat-empty-icon">💬</p>

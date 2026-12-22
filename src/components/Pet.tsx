@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { PetRoom } from './PetRoom'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { feedSnack, patPet, setPetId, setPetName, setPetOutfit } from '../lib/data'
 import { haptic } from '../lib/haptics'
 import {
   DEFAULT_PET_NAME,
-  FEED_GAINS,
   MAX_PET_NAME_LEN,
   PETS,
   formatCooldown,
@@ -34,39 +34,25 @@ function useClock(intervalMs = 30_000) {
   return [now, setNow] as const
 }
 
-/** 隻貓（病咗就換病貓圖：同一畫布、腳底同高，切換唔跳位）。啱啱食完嘢／摸完頭會彈一彈、出飯碗或愛心同飄字。 */
+/** 隻貓（病咗就換病貓圖：同一畫布、腳底同高，切換唔跳位）。啱啱食完嘢／摸完頭會彈一彈、出飯碗或愛心。 */
 function Cat({ pet, size, now }: { pet: PetDoc; size: number; now: number }) {
   const [initialFedAt] = useState(() => pet.lastFedAt)
   const sick = petNow(pet, now).sick
   const src = petSpriteSrc(pet, sick)
   const fed = pet.lastFedAt !== initialFedAt
   const isPat = pet.lastPetAt !== undefined && pet.lastPetAt === pet.lastFedAt
-  const isSnack = !isPat && pet.lastSnackAt !== undefined && pet.lastSnackAt === pet.lastFedAt
   return (
     // key: restart the CSS animations every time someone feeds or pats it.
     <span key={pet.lastFedAt} className={`pet-cat${fed ? ' fed' : ''}`} style={{ width: size, height: size }}>
       <img src={src} alt="" width={size} height={size} />
-      {fed && (
-        isPat ? (
-          <>
-            <span className="pet-heart" aria-hidden="true">❤️</span>
-            <span className="pet-float" aria-hidden="true"><b>+{FEED_GAINS.pat.mood} 心情</b></span>
-          </>
-        ) : (
-          <>
-            <span className="pet-bowl" aria-hidden="true">🍚</span>
-            <span className="pet-float" aria-hidden="true">
-              {isSnack ? (
-                <><b>+{FEED_GAINS.snack.fullness} 飽肚</b><b>+{FEED_GAINS.snack.mood} 心情</b></>
-              ) : (
-                <><b>+飽肚</b><b>+心情</b></>
-              )}
-            </span>
-          </>
-        )
-      )}
+      {fed && <span className={isPat ? 'pet-heart' : 'pet-bowl'} aria-hidden="true">{isPat ? '❤️' : '🍚'}</span>}
     </span>
   )
+}
+
+export function PetPortrait({ pet }: { pet: PetDoc }) {
+  const [now] = useClock(60_000)
+  return <img className="pet-portrait" src={petSpriteSrc(pet, petNow(pet, now).sick)} alt="" />
 }
 
 /** Home 頂部常駐小貓，撳入寵物頁。 */
@@ -123,21 +109,49 @@ export function PetPage({ householdId, pet }: { householdId: string; pet: PetDoc
     setRenaming(false)
   }
 
-  function onSnack() {
-    if (!snackReady || busy) return
-    haptic('success')
-    setBusy('snack')
-    setNowMs(Date.now())
-    void feedSnack(householdId).finally(() => setBusy(null))
+  const pending = useRef(false)
+  const [eating, setEating] = useState(false)
+  const [happy, setHappy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [recovered, setRecovered] = useState(false)
+  useEffect(() => {
+    if (!eating) return
+    const timer = setTimeout(() => setEating(false), 2150)
+    return () => clearTimeout(timer)
+  }, [eating])
+  useEffect(() => {
+    if (!happy) return
+    const timer = setTimeout(() => setHappy(false), 1750)
+    return () => clearTimeout(timer)
+  }, [happy])
+
+  async function care(action: 'snack' | 'pat') {
+    if (pending.current) return
+    pending.current = true
+    setBusy(action)
+    setFailed(false)
+    const snack = action === 'snack'
+    try {
+      const ok = await (snack ? feedSnack : patPet)(householdId)
+      if (ok) {
+        setRecovered(!!status?.sick && status.healLeft === 1)
+        if (snack) setEating(true)
+        else setHappy(true)
+        haptic('success')
+      } else setFailed(true)
+    } catch {
+      setFailed(true)
+    } finally {
+      pending.current = false
+      setNowMs(Date.now())
+      setBusy(null)
+    }
   }
 
-  function onPat() {
-    if (!patReady || busy) return
-    haptic('success')
-    setBusy('pat')
-    setNowMs(Date.now())
-    void patPet(householdId).finally(() => setBusy(null))
-  }
+  const canSnack = snackReady && !busy && !eating
+  const onSnack = canSnack ? () => care('snack') : undefined
+  const canPat = patReady && !busy && !happy
+  const onPat = canPat ? () => care('pat') : undefined
 
   return (
     <div className="app">
@@ -171,33 +185,42 @@ export function PetPage({ householdId, pet }: { householdId: string; pet: PetDoc
       </header>
       <main className="list pet-page">
         {!pet || !status ? (
-          <p className="muted center">載入中…</p>
+          <p role="status" className="muted center loading">載入中…</p>
         ) : (
           <>
-            <div className="pet-stage"><Cat pet={pet} size={192} now={nowMs} /></div>
-            {status.sick && <p className="pet-sick">病咗 🤒 再照護 {status.healLeft} 次就會好返</p>}
-            <Bar label="飽肚" value={status.fullness} />
-            <Bar label="心情" value={status.mood} />
-            <div className="pet-actions">
-              <button
-                type="button"
-                className="pet-action tap"
-                disabled={!snackReady || busy !== null}
-                onClick={onSnack}
-              >
-                <span>🍚 餵小食</span>
-                {!snackReady && <span className="pet-action-cd">{formatCooldown(snackCd)}</span>}
-              </button>
-              <button
-                type="button"
-                className="pet-action pat tap"
-                disabled={!patReady || busy !== null}
-                onClick={onPat}
-              >
-                <span>❤️ 摸摸頭</span>
-                {!patReady && <span className="pet-action-cd">{formatCooldown(patCd)}</span>}
-              </button>
-            </div>
+            <section className="pet-card" aria-label={displayName}>
+              <PetRoom src={petSpriteSrc(pet, status.sick)} sick={status.sick} eating={eating} happy={happy}
+                snack={onSnack} pat={onPat} />
+              <div className="pet-response" role="status">
+                {failed && '未能完成，請稍後再試'}
+                {eating && <span>好味呀！</span>}
+                {happy && <span>呼嚕嚕…</span>}
+                {recovered && !status.sick && (eating || happy) && <span>好返喇！</span>}
+              </div>
+              {status.sick && <p className="pet-sick" role="status">病咗 🤒 再照護 {status.healLeft} 次就會好返</p>}
+              <Bar label="飽肚" value={status.fullness} />
+              <Bar label="心情" value={status.mood} />
+              <div className="pet-actions">
+                <button
+                  type="button"
+                  className="pet-action tap"
+                  disabled={!canSnack}
+                  onClick={onSnack}
+                >
+                  <span>{busy === 'snack' ? '餵食中…' : '🍚 餵小食'}</span>
+                  {!snackReady && <span className="pet-action-cd">{formatCooldown(snackCd)}</span>}
+                </button>
+                <button
+                  type="button"
+                  className="pet-action pat tap"
+                  disabled={!canPat}
+                  onClick={onPat}
+                >
+                  <span>{busy === 'pat' ? '輕撫中…' : '❤️ 摸摸頭'}</span>
+                  {!patReady && <span className="pet-action-cd">{formatCooldown(patCd)}</span>}
+                </button>
+              </div>
+            </section>
             <h3 className="group">寵物形象</h3>
             <div className="pet-species" role="radiogroup" aria-label="寵物形象">
               {PETS.map((sp) => (

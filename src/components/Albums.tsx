@@ -60,7 +60,7 @@ export function Albums({ user, household, petName = PET_NAME }: { user: User; ho
 
       <main className="list">
         {albums === null ? (
-          <p className="muted center">載入中…</p>
+          <p role="status" className="muted center loading">載入中…</p>
         ) : (
           <>
             <h3 className="group">{petHeading}</h3>
@@ -75,7 +75,7 @@ export function Albums({ user, household, petName = PET_NAME }: { user: User; ho
 
             <h3 className="group">我們</h3>
             {ours.length === 0 ? (
-              <div className="empty">
+              <div className="empty albums-empty">
                 <p>還未有相簿。</p>
                 <p className="muted small">按右上角「＋」加入 Google 相簿的共享相簿。</p>
               </div>

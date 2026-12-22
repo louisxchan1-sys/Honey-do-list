@@ -57,7 +57,7 @@ export function Expenses({ user, household }: { user: User; household: Household
 
       <main className="list exp-list">
         {items === null ? (
-          <p className="muted center">載入中…</p>
+          <p role="status" className="muted center loading">載入中…</p>
         ) : items.length === 0 ? (
           <p className="muted center">這個月未有支出</p>
         ) : (

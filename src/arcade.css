@@ -150,7 +150,7 @@
   margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 800;
   padding: 2px 8px; border-radius: 999px; background: #f3ece2; color: var(--ink);
 }
-.hud-timer.urgent { background: #fee2e2; color: #dc2626; animation: pulse-fast 0.6s infinite; }
+.hud-timer.urgent { background: #fee2e2; color: #dc2626; animation: pulse-fast 0.6s 4; }
 .timer-track { height: 5px; border-radius: 999px; background: #ece3d7; overflow: hidden; }
 .timer-track i { display: block; height: 100%; background: var(--brand); transition: width 0.25s linear; }
 .timer-track i.urgent { background: #dc2626; }
@@ -248,7 +248,7 @@
 .threat-dot.open3 { background: rgba(245, 158, 11, 0.35); border: 1.5px solid #d97706; }
 .threat-dot.four {
   width: 56%; height: 56%; background: rgba(239, 68, 68, 0.28); border: 2px solid #dc2626;
-  animation: pulse-fast 0.9s infinite;
+  animation: pulse-fast 0.9s 4;
 }
 .forbidden-x {
   font-size: 11px; font-weight: 900; color: #dc2626; line-height: 1;
@@ -329,16 +329,16 @@
 .c4-disc {
   width: 80%; height: 80%; border-radius: 50%; display: block;
 }
-.c4-disc.preview { width: 28px; height: 28px; animation: hover-bob 0.8s ease-in-out infinite alternate; }
+.c4-disc.preview { width: 28px; height: 28px; animation: hover-bob 0.8s ease-in-out 4 alternate; }
 .c4-disc.dropping { animation: c4-drop 0.46s cubic-bezier(0.32, 0.04, 0.65, 1) both; }
 .c4-disc.collapsing { animation: c4-collapse 0.34s ease-out both; }
 .c4-disc.win {
   box-shadow: 0 0 0 3px #fff, 0 0 14px #facc15;
-  animation: win-pulse 0.85s ease-in-out infinite alternate;
+  animation: win-pulse 0.85s ease-in-out 4 alternate;
 }
 .c4-threat-ring {
   width: 68%; height: 68%; border-radius: 50%; border: 3px dashed #dc2626;
-  animation: pulse-fast 1s infinite;
+  animation: pulse-fast 1s 4;
 }
 
 .c4-pop-tray { display: grid; gap: 4px; margin-top: 8px; }
@@ -394,7 +394,7 @@
 .versus-labels .me { color: var(--me); font-weight: 700; }
 .versus-labels .partner { color: var(--partner); font-weight: 700; }
 .versus-timer { font-weight: 800; padding: 2px 10px; border-radius: 999px; background: #f3ece2; color: var(--ink); }
-.versus-timer.fever-tag { background: linear-gradient(90deg, #f97316, #ef4444); color: #fff; animation: pulse-fast 0.55s infinite; }
+.versus-timer.fever-tag { background: linear-gradient(90deg, #f97316, #ef4444); color: #fff; animation: pulse-fast 0.55s 4; }
 .versus-track { display: flex; height: 9px; border-radius: 999px; overflow: hidden; background: var(--line); }
 .versus-track .bar-me { background: linear-gradient(90deg, #4b8c64, #6bb987); transition: width 0.2s; }
 .versus-track .bar-opp { background: linear-gradient(90deg, #db7c99, #b94e70); transition: width 0.2s; }
@@ -407,7 +407,7 @@
 .combo-pill.hot { background: #fff0db; border-color: #f59e0b; color: #b45309; }
 .mult-pill.m2 { background: #dbeafe; color: #1d4ed8; }
 .mult-pill.m3 { background: #fae8ff; color: #86198f; }
-.mult-pill.m4 { background: #fee2e2; color: #b91c1c; animation: pulse-fast 0.7s infinite; }
+.mult-pill.m4 { background: #fee2e2; color: #b91c1c; animation: pulse-fast 0.7s 4; }
 .gold-pill { background: #fef9c3; color: #a16207; border-color: #facc15; }
 
 .matsuri-booth {
@@ -852,7 +852,7 @@
 
 .draw-submit-btn { width: 100%; }
 .draw-live-status { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; }
-.live-dot { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; animation: pulse-fast 1s infinite; }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: #ef4444; animation: pulse-fast 1s 4; }
 .draw-wait-card { margin: 0 14px; padding: 14px; border-radius: 20px; background: #fff; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
 .draw-wait-title { text-align: center; font-weight: 700; font-size: 14px; color: #5b5047; }
 
@@ -947,7 +947,20 @@
 @media (prefers-reduced-motion: reduce) {
   .c4-disc.dropping, .c4-disc.collapsing, .c4-disc.win, .lantern, .float-score,
   .intro-num, .result-crown, .threat-dot.four, .hud-timer.urgent, .versus-timer.fever-tag,
-  .mem3d-card.just-matched, .mem3d-card.mismatch, .mem3d-card.swapping, .nr-key.breathe, .nr-laser-ring {
+  .mem3d-card.just-matched, .mem3d-card.mismatch, .mem3d-card.swapping, .nr-key.breathe .nr-key-num, .nr-laser-ring,
+  .live-dot, .mult-pill.m4, .c4-threat-ring, .c4-disc.preview {
     animation: none !important;
   }
+}
+.lobby-card-v2.featured:has(.lobby-thumb) {
+  background: radial-gradient(ellipse 70% 68% at 50% 32%,#fff 30%,transparent),linear-gradient(145deg,#fffaf4,#fcebd8);
+}
+.lobby-card-v2 .lobby-thumb { box-shadow: 0 3px #fff,0 6px 10px #67472726; }
+@media (max-width: 360px) {
+  .lobby-card-v2 svg { width: 66px; height: 66px; }
+  .lobby-card-v2 .pill { font-size: 10px; top: 4px; right: 3px; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lobby-thumb { transition: transform .24s ease-out; }
+  .lobby-card-v2:is(:hover,:focus-visible) .lobby-thumb { transform: translateY(-3px) rotate(-3deg); }
 }
