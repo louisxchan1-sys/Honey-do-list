@@ -35,9 +35,9 @@ export function Trips({ user, household }: { user: User; household: Household })
           </header>
           <main className="list">
             {trips === null ? (
-              <p className="muted center">載入中…</p>
+              <p role="status" className="muted center loading">載入中…</p>
             ) : trips.length === 0 ? (
-              <div className="empty"><p>還未有行程。</p></div>
+              <div className="empty trips-empty"><p>還未有行程。</p></div>
             ) : (
               trips.map((t) => (
                 <button key={t.id} className="task trip-card" onClick={() => setOpenId(t.id)}>

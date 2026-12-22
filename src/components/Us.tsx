@@ -1,3 +1,5 @@
+import { PetPortrait } from './Pet'
+import type { PetDoc } from '../lib/pet'
 import { useState } from 'react'
 import { DEFAULT_PET_NAME } from '../lib/pet'
 import type { Household } from '../lib/types'
@@ -8,11 +10,13 @@ import { TogetherCard } from './Together'
 export function Us({
   household,
   myUid,
+  pet,
   petName = DEFAULT_PET_NAME,
   onOpen,
 }: {
   household: Household
   myUid: string
+  pet?: PetDoc | null
   petName?: string
   onOpen: (page: Page) => void
 }) {
@@ -35,7 +39,7 @@ export function Us({
           購物清單
         </button>
         <button className="tap" onClick={() => onOpen('pet')}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20c0-4 3-7 7-7s7 3 7 7Z" /><path d="M7 13 6 5l4 3h4l4-3-1 8" /></svg>
+          {pet ? <PetPortrait pet={pet} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20c0-4 3-7 7-7s7 3 7 7Z" /><path d="M7 13 6 5l4 3h4l4-3-1 8" /></svg>}
           {petName}
         </button>
         <button className="tap" onClick={() => onOpen('games')}>

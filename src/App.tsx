@@ -112,7 +112,7 @@ function Pages({ user, household }: { user: User; household: Household }) {
         </button>
       )}
       {page === 'us' ? (
-        <Us household={household} myUid={user.uid} petName={petName} onOpen={setPage} />
+        <Us household={household} myUid={user.uid} pet={pet} petName={petName} onOpen={setPage} />
       ) : page === 'tasks' ? (
         <Home user={user} household={household} tasks={tasks} openTask={openTask} onOpened={() => setOpenTask(null)} pet={pet} onOpenPet={() => setPage('homePet')}
           matches={matches} onOpenMatch={goMatch}
@@ -124,7 +124,7 @@ function Pages({ user, household }: { user: User; household: Household }) {
           mention={mention} setMention={setMention} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }}
           matches={matches} onOpenMatch={goMatch} />
       ) : page === 'shopping' ? (
-        <Shopping user={user} household={household} petName={petName} />
+        <Shopping pet={pet} user={user} household={household} petName={petName} />
       ) : page === 'expenses' ? (
         <Expenses user={user} household={household} />
       ) : page === 'pet' || page === 'homePet' ? (

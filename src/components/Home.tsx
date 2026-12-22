@@ -255,7 +255,7 @@ export function Home({ matches, onOpenMatch, user, household, tasks, openTask, o
 
       <main className="list">
         {tasks === null ? (
-          <p className="muted center">載入中…</p>
+          <p role="status" className="muted center loading">載入中…</p>
         ) : visible.length === 0 ? (
           <div className="empty">
             <p>{tab === 'open' ? '這裏沒有要做的事。' : '還未有完成的事項。'}</p>

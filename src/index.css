@@ -311,7 +311,7 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .urgent-tape.top { top: 12%; transform: rotate(-4deg); animation: tape-in 0.5s 0.1s ease-out both; }
 .urgent-tape.bottom { bottom: 14%; transform: rotate(3deg); animation: tape-in-r 0.5s 0.1s ease-out both; }
 .urgent-inner { padding: 0 22px; max-width: 480px; animation: zoom-in 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
-.urgent-siren { font-size: 60px; animation: siren 0.8s ease-in-out infinite; }
+.urgent-siren { font-size: 60px; animation: siren 0.8s ease-in-out 3; }
 .urgent-kicker { font-size: 28px; font-weight: 800; letter-spacing: 0.1em; margin-top: 4px; }
 .urgent-name {
   font-size: clamp(26px, 9vw, 40px); font-weight: 900; line-height: 1.2; margin: 10px 0 !important;
@@ -514,12 +514,6 @@ body.typing .tabbar { display: none; }
   position: absolute; left: 50%; top: 14%; font-size: 16px; translate: -50% 0; opacity: 0;
   pointer-events: none; animation: pet-heart 1.8s ease-out;
 }
-.pet-stage .pet-bowl, .pet-stage .pet-heart { font-size: 28px; }
-.pet-float {
-  position: absolute; left: 50%; top: 0; translate: -50% 0; display: flex; gap: 4px; white-space: nowrap;
-  font-size: 12px; color: var(--brand-ink); opacity: 0; pointer-events: none; animation: pet-float 1.8s ease-out;
-}
-.pet-stage .pet-float { font-size: 14px; font-weight: 700; gap: 8px; }
 @keyframes pet-bounce { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-18%) scale(1.04, 0.96); } }
 @keyframes pet-bowl { 0% { opacity: 0; transform: scale(0.4); } 15%, 80% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
 @keyframes pet-heart {
@@ -528,9 +522,8 @@ body.typing .tabbar { display: none; }
   75% { opacity: 1; transform: translateY(-18px) scale(1); }
   100% { opacity: 0; transform: translateY(-28px) scale(0.9); }
 }
-@keyframes pet-float { 0% { opacity: 0; transform: translateY(0); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-28px); } }
 @media (prefers-reduced-motion: reduce) {
-  .pet-cat.fed img, .pet-bowl, .pet-heart, .pet-float { animation: none; }
+  .pet-cat.fed img, .pet-bowl, .pet-heart { animation: none; }
 }
 .pet-page { display: flex; flex-direction: column; gap: 12px; }
 .pet-title-row { flex: 1; min-width: 0; }
@@ -542,7 +535,6 @@ body.typing .tabbar { display: none; }
 .pet-rename-form { display: flex; align-items: center; gap: 6px; width: 100%; }
 .pet-rename-form .field { flex: 1; min-width: 0; height: 36px; padding: 0 10px; font-size: 15px; }
 .pet-rename-form .btn { flex: none; height: 36px; padding: 0 12px; font-size: 14px; }
-.pet-stage { display: grid; place-items: center; padding: 12px 0; }
 .pet-sick { text-align: center; font-weight: 600; color: var(--danger); }
 .pet-bar { display: grid; grid-template-columns: 3em 1fr 2.5em; align-items: center; gap: 10px; }
 .pet-bar b { text-align: right; }
@@ -660,8 +652,8 @@ body.typing .tabbar { display: none; }
 .guess-tiles .chip { font-size:19px; min-width:42px; min-height:42px }
 .confetti { position:fixed; inset:0; z-index:50; pointer-events:none; overflow:hidden }
 .confetti i { position:absolute; top:-18px; width:9px; height:15px; animation:game-fall 2s linear both }
-.art-cat { animation:game-bob 3s ease-in-out infinite alternate }
-.art-bounce { animation:game-bob .45s ease-in-out infinite alternate }
+.art-cat { animation:game-bob 3s ease-in-out 2 alternate }
+.art-bounce { animation:game-bob .45s ease-in-out 4 alternate }
 .lobby-card:nth-child(even) .art-cat { animation-delay:-2s }
 @keyframes game-bob { to { transform:translateY(-3px) } }
 @keyframes game-fall { to { transform:translateY(110vh) rotate(540deg) } }
@@ -674,4 +666,104 @@ body.typing .tabbar { display: none; }
 @media (prefers-reduced-motion:no-preference) {
   .game-wheel .spin { animation:game-spin 1.5s ease-out }
   @keyframes game-spin { from { transform:rotate(-1080deg) } }
+}
+/* Shared controls and surfaces */
+:where(button, a, [tabindex]):focus-visible {
+  outline: 3px solid var(--brand-ink);
+  outline-offset: 2px;
+}
+.tabbar { box-shadow: 0 -5px 18px #6d482609; }
+.tabbar button.on {
+  background: radial-gradient(ellipse 26px 15px at 50% 16px,#ffe2d3 94%,transparent);
+}
+.sheet { box-shadow: 0 -12px 48px #38241826; }
+.field:focus-visible, .composer-input:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 1px; }
+.sheet .field:focus-visible { border-color: transparent; }
+.empty, .chat-empty { text-wrap: balance; }
+.trips-empty, .albums-empty {
+  margin: 24px auto;
+  padding: 32px 14px;
+  border-radius: var(--radius);
+  border: 1px dashed #e4cebd;
+  background: linear-gradient(#fffcf7,transparent);
+}
+.trips-empty::before, .albums-empty::before {
+  content: '';
+  display: block;
+  margin: 0 auto 20px;
+  width: 54px;
+  height: 38px;
+  background: linear-gradient(90deg,transparent 10px,#ae7252 10px 14px,transparent 14px 40px,#ae7252 40px 44px,transparent),#ffc178;
+  border: 2px solid #86543a;
+  border-radius: 8px;
+  box-shadow: 0 5px #efdbbd;
+  transform: rotate(-7deg);
+}
+.trips-empty { position: relative; }
+.trips-empty::after {
+  content: '';
+  position: absolute;
+  top: 24px;
+  left: calc(50% - 11px);
+  width: 17px;
+  height: 7px;
+  border-radius: 6px 6px 0 0;
+  border: 3px solid #86543a;
+  border-bottom: 0;
+  transform: rotate(-7deg);
+}
+.albums-empty::before {
+  border: 5px solid white;
+  border-bottom-width: 10px;
+  border-radius: 2px;
+  background: radial-gradient(circle at 75% 24%,#fff3b5 4px,transparent 5px),
+    linear-gradient(145deg,transparent 60%,#69a37e 61%),linear-gradient(40deg,#9ac69a 44%,#badfe2 45%);
+  box-shadow: 0 2px 8px #693f2633,8px 5px #f9d7d0;
+}
+.loading::before {
+  content: '';
+  display: inline-block;
+  vertical-align: -.12em;
+  margin-right: 8px;
+  width: .86em;
+  height: .86em;
+  border: 2px solid var(--line);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+}
+.pet-badge { background: linear-gradient(#ffefd5,#ffddbd); border-radius: 50%; }
+.pet-portrait { width: 36px; height: 36px; border-radius: 12px; background: #ffeed7; image-rendering: pixelated; }
+.pet-photo .pet-portrait { width: 100%; height: 100%; border-radius: inherit; }
+.us-menu button { min-height: 56px; }
+.us-menu button::after { color: var(--brand-ink); }
+.task:has(.check) { transition: background-color .28s, box-shadow .28s; }
+.task:has(.check):not(.urgent,.done) { box-shadow: inset 3px 0 #edcbb1,0 2px 4px #754a2810; }
+.task.popping:not(.urgent) { background-color: #eaf6e9; }
+.task .check { position: relative; }
+.task .check::before { content: ''; position: absolute; inset: -8px; }
+.shopping .task .check { border-radius: 8px; }
+.shopping .task .exp-row .muted { padding: 2px 8px; border-radius: 9px; background: var(--bg); font-size: 13px; }
+.exp-summary { background: linear-gradient(150deg,#fff9f3,white 65%); }
+.exp-donut svg { filter: drop-shadow(-3px 0 1px #6c493325); }
+.exp-donut figcaption b, .exp-row b { font-variant-numeric: tabular-nums; }
+.exp-list .exp-icon { box-shadow: inset 0 -2px #78401f12; }
+.cal-month-head { border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.cal-day.sel { box-shadow: 0 3px 6px #cd603730; }
+.chat-day { display: table; margin-inline: auto; background: #f2e8db; border-radius: 14px; padding: 3px 12px; color: #725c50; }
+.msg.tail.theirs .bubble { border-bottom-left-radius: 5px; }
+.msg.tail.mine .bubble { border-bottom-right-radius: 5px; }
+@media (prefers-reduced-motion: no-preference) {
+  .loading::before { animation: load-turn .85s linear 4; }
+  .tabbar button.on svg { animation: settle .28s ease-out; }
+  .exp-donut figcaption { animation: settle .36s ease-out; }
+  .shop-done .pet-photo { animation: settle .45s .12s ease-out both; }
+  .shopping .done .check svg { animation: settle .25s ease-out; }
+}
+@keyframes load-turn { to { transform: rotate(1turn); } }
+@keyframes settle {
+  from { transform: translateY(3px) scale(.93); }
+  62% { transform: translateY(-1px) scale(1.03); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task:has(.check), .check, .tabbar svg, .tap, .sheet, .sheet-backdrop, .pet-cat *, .pet-fill { animation: none; transition: none; }
 }
