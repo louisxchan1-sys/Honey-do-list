@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth'
 import { isConfigured } from './lib/firebase'
 import type { Household } from './lib/types'
 import { ensureProfile, useAuthUser, useHousehold, useHouseholdId, usePet, useTasks } from './lib/data'
+import { petDisplayName } from './lib/pet'
 import { unreadCount, useChatReads, useMessages } from './lib/chat'
 import { Chat } from './components/Chat'
 import { Shopping } from './components/Shopping'
@@ -101,6 +102,7 @@ function Pages({ user, household }: { user: User; household: Household }) {
   const tab: Tab = page === 'homePet' ? 'tasks' :
     page === 'tasks' || page === 'calendar' || page === 'chat' || page === 'expenses' ? page : 'us'
   const unread = page === 'chat' ? 0 : unreadCount(messages, user.uid, reads[user.uid])
+  const petName = petDisplayName(pet)
 
   return (
     <>
@@ -110,7 +112,7 @@ function Pages({ user, household }: { user: User; household: Household }) {
         </button>
       )}
       {page === 'us' ? (
-        <Us household={household} myUid={user.uid} onOpen={setPage} />
+        <Us household={household} myUid={user.uid} petName={petName} onOpen={setPage} />
       ) : page === 'tasks' ? (
         <Home user={user} household={household} tasks={tasks} openTask={openTask} onOpened={() => setOpenTask(null)} pet={pet} onOpenPet={() => setPage('homePet')}
           matches={matches} onOpenMatch={goMatch}
@@ -122,7 +124,7 @@ function Pages({ user, household }: { user: User; household: Household }) {
           mention={mention} setMention={setMention} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }}
           matches={matches} onOpenMatch={goMatch} />
       ) : page === 'shopping' ? (
-        <Shopping user={user} household={household} />
+        <Shopping user={user} household={household} petName={petName} />
       ) : page === 'expenses' ? (
         <Expenses user={user} household={household} />
       ) : page === 'pet' || page === 'homePet' ? (
@@ -132,7 +134,7 @@ function Pages({ user, household }: { user: User; household: Household }) {
       ) : page === 'trips' ? (
         <Trips user={user} household={household} />
       ) : (
-        <Albums user={user} household={household} />
+        <Albums user={user} household={household} petName={petName} />
       )}
       <TabBar page={tab} onChange={setPage} unread={unread} />
     </>

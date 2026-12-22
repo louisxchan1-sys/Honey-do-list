@@ -19,7 +19,7 @@ import {
 import { auth, db } from './firebase'
 import { nextDue } from './repeat'
 import { todayISO } from './dates'
-import { feed, newPet, type Outfit, type PetDoc } from './pet'
+import { feed, newPet, normalizePetName, type Outfit, type PetDoc, type PetId } from './pet'
 import type { Household, Task, TaskInput } from './types'
 
 /* ---------- Hooks ---------- */
@@ -121,6 +121,19 @@ export async function setPetOutfit(hid: string, outfit: Outfit) {
   if (!db) return
   const snap = await getDoc(petRef(hid))
   await (snap.exists() ? updateDoc(petRef(hid), { outfit }) : setDoc(petRef(hid), { ...newPet(Date.now()), outfit }))
+}
+
+export async function setPetId(hid: string, petId: PetId) {
+  if (!db) return
+  const snap = await getDoc(petRef(hid))
+  await (snap.exists() ? updateDoc(petRef(hid), { petId }) : setDoc(petRef(hid), { ...newPet(Date.now()), petId }))
+}
+
+export async function setPetName(hid: string, rawName: string) {
+  if (!db) return
+  const name = normalizePetName(rawName)
+  const snap = await getDoc(petRef(hid))
+  await (snap.exists() ? updateDoc(petRef(hid), { name }) : setDoc(petRef(hid), { ...newPet(Date.now()), name }))
 }
 
 /** 完成任務餵一餐。讀唔到（離線又冇快取）就唔餵，免得用新寵物蓋咗舊嗰隻。 */

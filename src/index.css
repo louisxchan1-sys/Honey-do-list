@@ -521,6 +521,15 @@ body.typing .tabbar { display: none; }
   .pet-cat.fed img, .pet-bowl, .pet-float { animation: none; }
 }
 .pet-page { display: flex; flex-direction: column; gap: 12px; }
+.pet-title-row { flex: 1; min-width: 0; }
+.pet-title-row h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pet-rename-btn {
+  flex: none; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); color: var(--muted); font-size: 13px; font-weight: 600;
+}
+.pet-rename-form { display: flex; align-items: center; gap: 6px; width: 100%; }
+.pet-rename-form .field { flex: 1; min-width: 0; height: 36px; padding: 0 10px; font-size: 15px; }
+.pet-rename-form .btn { flex: none; height: 36px; padding: 0 12px; font-size: 14px; }
 .pet-stage { display: grid; place-items: center; padding: 12px 0; }
 .pet-sick { text-align: center; font-weight: 600; color: var(--danger); }
 .pet-bar { display: grid; grid-template-columns: 3em 1fr 2.5em; align-items: center; gap: 10px; }
@@ -528,6 +537,7 @@ body.typing .tabbar { display: none; }
 .pet-track { height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; }
 .pet-fill { display: block; height: 100%; background: var(--me); border-radius: 6px; transition: width 0.4s; }
 .pet-fill.low { background: var(--danger); }
+.pet-species { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .pet-outfits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .pet-outfit {
   display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px;

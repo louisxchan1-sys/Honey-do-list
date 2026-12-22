@@ -1,7 +1,17 @@
-import { useState } from 'react'
-import { setPetOutfit } from '../lib/data'
+import { useState, type FormEvent } from 'react'
+import { setPetId, setPetName, setPetOutfit } from '../lib/data'
 import { haptic } from '../lib/haptics'
-import { OUTFITS, petNow, type PetDoc } from '../lib/pet'
+import {
+  DEFAULT_PET_NAME,
+  MAX_PET_NAME_LEN,
+  PETS,
+  petDisplayName,
+  petNow,
+  petOutfits,
+  petSpriteSrc,
+  resolvePetId,
+  type PetDoc,
+} from '../lib/pet'
 
 const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
 
@@ -9,7 +19,7 @@ const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
 function Cat({ pet, size }: { pet: PetDoc; size: number }) {
   const [loadedAt] = useState(Date.now)
   const sick = petNow(pet, Date.now()).sick
-  const src = sick ? '/pet/cat_01_sick.webp' : OUTFITS.find((o) => o.id === pet.outfit)?.src ?? OUTFITS[0].src
+  const src = petSpriteSrc(pet, sick)
   const fed = pet.lastFedAt > loadedAt
   return (
     // key: restart the CSS animations every time someone feeds it.
@@ -29,8 +39,9 @@ function Cat({ pet, size }: { pet: PetDoc; size: number }) {
 export function PetBadge({ pet, onOpen }: { pet: PetDoc | null; onOpen: () => void }) {
   if (!pet) return null
   const now = petNow(pet, Date.now())
+  const name = petDisplayName(pet)
   return (
-    <button className="pet-badge tap" onClick={() => { haptic('tap'); onOpen() }} aria-label={now.sick ? '寵物病咗，去睇佢' : '去睇寵物'}>
+    <button className="pet-badge tap" onClick={() => { haptic('tap'); onOpen() }} aria-label={now.sick ? `${name}病咗，去睇佢` : `去睇${name}`}>
       <Cat pet={pet} size={44} />
     </button>
   )
@@ -51,10 +62,54 @@ function Bar({ label, value }: { label: string; value: number }) {
 
 export function PetPage({ householdId, pet }: { householdId: string; pet: PetDoc | null }) {
   const now = pet && petNow(pet, Date.now())
+  const displayName = petDisplayName(pet)
+  const speciesId = resolvePetId(pet?.petId)
+  const outfits = petOutfits(speciesId)
+  const [renaming, setRenaming] = useState(false)
+  const [draft, setDraft] = useState('')
+
+  function startRename() {
+    haptic('tap')
+    setDraft(pet?.name ?? '')
+    setRenaming(true)
+  }
+
+  function saveRename(e: FormEvent) {
+    e.preventDefault()
+    haptic('tap')
+    fire(setPetName(householdId, draft))
+    setRenaming(false)
+  }
+
   return (
     <div className="app">
       <header className="topbar">
-        <div className="title-row"><h1>寵物</h1></div>
+        {renaming ? (
+          <form className="pet-rename-form" onSubmit={saveRename}>
+            <input
+              className="field"
+              type="text"
+              value={draft}
+              maxLength={MAX_PET_NAME_LEN}
+              placeholder={DEFAULT_PET_NAME}
+              aria-label="寵物名字"
+              autoFocus
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape') setRenaming(false) }}
+            />
+            <button type="submit" className="btn primary">儲存</button>
+            <button type="button" className="btn ghost" onClick={() => setRenaming(false)}>取消</button>
+          </form>
+        ) : (
+          <div className="title-row pet-title-row">
+            <h1>{displayName}</h1>
+            {pet && (
+              <button type="button" className="pet-rename-btn tap" onClick={startRename} aria-label="改寵物名">
+                改名
+              </button>
+            )}
+          </div>
+        )}
       </header>
       <main className="list pet-page">
         {!pet || !now ? (
@@ -65,9 +120,20 @@ export function PetPage({ householdId, pet }: { householdId: string; pet: PetDoc
             {now.sick && <p className="pet-sick">病咗 🤒 再完成 {now.healLeft} 個任務就會好返</p>}
             <Bar label="飽肚" value={now.fullness} />
             <Bar label="心情" value={now.mood} />
+            <h3 className="group">寵物形象</h3>
+            <div className="pet-species" role="radiogroup" aria-label="寵物形象">
+              {PETS.map((sp) => (
+                <button key={sp.id} role="radio" aria-checked={speciesId === sp.id}
+                  className={`pet-outfit tap${speciesId === sp.id ? ' on' : ''}`}
+                  onClick={() => { haptic('tap'); fire(setPetId(householdId, sp.id)) }}>
+                  <img src={sp.outfits.base} alt="" width={72} height={72} />
+                  <span>{sp.label}</span>
+                </button>
+              ))}
+            </div>
             <h3 className="group">換裝</h3>
             <div className="pet-outfits" role="radiogroup" aria-label="換裝">
-              {OUTFITS.map((o) => (
+              {outfits.map((o) => (
                 <button key={o.id} role="radio" aria-checked={pet.outfit === o.id} disabled={now.sick}
                   className={`pet-outfit tap${pet.outfit === o.id ? ' on' : ''}`}
                   onClick={() => { haptic('tap'); fire(setPetOutfit(householdId, o.id)) }}>
