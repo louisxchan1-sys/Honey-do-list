@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { User } from 'firebase/auth'
 import { isConfigured } from './lib/firebase'
 import type { Household } from './lib/types'
@@ -87,6 +87,11 @@ function Pages({ user, household }: { user: User; household: Household }) {
   const [mention, setMention] = useState<string | null>(null)
   /** 由聊天室撳任務卡：轉去任務頁打開嗰個任務。 */
   const [openTask, setOpenTask] = useState<string | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo(0, 0)
+  }, [page])
 
   // Tapping a chat notification while the app is open.
   useEffect(() => {
@@ -105,38 +110,40 @@ function Pages({ user, household }: { user: User; household: Household }) {
   const petName = petDisplayName(pet)
 
   return (
-    <>
-      {page !== tab && (
-        <button className="link tap us-back" onClick={() => setPage(tab)}>
-          ‹ 返回{page === 'homePet' ? '首頁' : '我們'}
-        </button>
-      )}
-      {page === 'us' ? (
-        <Us household={household} myUid={user.uid} pet={pet} petName={petName} onOpen={setPage} />
-      ) : page === 'tasks' ? (
-        <Home user={user} household={household} tasks={tasks} openTask={openTask} onOpened={() => setOpenTask(null)} pet={pet} onOpenPet={() => setPage('homePet')}
-          matches={matches} onOpenMatch={goMatch}
-          onMention={(id) => { setMention(id); setPage('chat') }} />
-      ) : page === 'calendar' ? (
-        <Calendar user={user} household={household} tasks={tasks} gcal={gcal} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }} />
-      ) : page === 'chat' ? (
-        <Chat user={user} household={household} messages={messages} reads={reads} tasks={tasks}
-          mention={mention} setMention={setMention} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }}
-          matches={matches} onOpenMatch={goMatch} />
-      ) : page === 'shopping' ? (
-        <Shopping pet={pet} user={user} household={household} petName={petName} />
-      ) : page === 'expenses' ? (
-        <Expenses user={user} household={household} />
-      ) : page === 'pet' || page === 'homePet' ? (
-        <PetPage householdId={hid} pet={pet} />
-      ) : page === 'games' ? (
-        <Games user={user} household={household} matches={matches} openMatch={openMatch} setOpenMatch={setOpenMatch} />
-      ) : page === 'trips' ? (
-        <Trips user={user} household={household} />
-      ) : (
-        <Albums user={user} household={household} petName={petName} />
-      )}
+    <div className="app-shell">
+      <div ref={scrollRef} className={page === 'chat' ? 'app-pane-chat' : 'app-scroll'}>
+        {page !== tab && (
+          <button className="link tap us-back" onClick={() => setPage(tab)}>
+            ‹ 返回{page === 'homePet' ? '首頁' : '我們'}
+          </button>
+        )}
+        {page === 'us' ? (
+          <Us household={household} myUid={user.uid} pet={pet} petName={petName} onOpen={setPage} />
+        ) : page === 'tasks' ? (
+          <Home user={user} household={household} tasks={tasks} openTask={openTask} onOpened={() => setOpenTask(null)} pet={pet} onOpenPet={() => setPage('homePet')}
+            matches={matches} onOpenMatch={goMatch}
+            onMention={(id) => { setMention(id); setPage('chat') }} />
+        ) : page === 'calendar' ? (
+          <Calendar user={user} household={household} tasks={tasks} gcal={gcal} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }} />
+        ) : page === 'chat' ? (
+          <Chat user={user} household={household} messages={messages} reads={reads} tasks={tasks}
+            mention={mention} setMention={setMention} onOpenTask={(id) => { setOpenTask(id); setPage('tasks') }}
+            matches={matches} onOpenMatch={goMatch} />
+        ) : page === 'shopping' ? (
+          <Shopping pet={pet} user={user} household={household} petName={petName} />
+        ) : page === 'expenses' ? (
+          <Expenses user={user} household={household} />
+        ) : page === 'pet' || page === 'homePet' ? (
+          <PetPage householdId={hid} pet={pet} />
+        ) : page === 'games' ? (
+          <Games user={user} household={household} matches={matches} openMatch={openMatch} setOpenMatch={setOpenMatch} />
+        ) : page === 'trips' ? (
+          <Trips user={user} household={household} />
+        ) : (
+          <Albums user={user} household={household} petName={petName} />
+        )}
+      </div>
       <TabBar page={tab} onChange={setPage} unread={unread} />
-    </>
+    </div>
   )
 }

@@ -75,7 +75,7 @@
   padding: 5px 7px; border-radius: 14px; background: rgba(255, 255, 255, 0.9);
   border: 1px solid var(--line); box-shadow: 0 2px 6px rgb(60 40 20 / 0.05);
 }
-.theme-pills { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.theme-pills { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .theme-pills::-webkit-scrollbar { display: none; }
 .theme-pill {
   display: inline-flex; align-items: center; gap: 4px; flex: none;
@@ -483,7 +483,7 @@
 }
 
 .pin-cabinet {
-  position: relative; margin: 0 auto; height: min(465px, 55dvh); aspect-ratio: 360 / 600; max-width: calc(100vw - 28px);
+  position: relative; margin: 0 auto; height: min(465px, 55dvh); aspect-ratio: 360 / 600; max-width: calc(100% - 28px);
   border-radius: 20px; overflow: hidden; background: #070b1a;
   border: 2.5px solid #38bdf8;
   box-shadow: 0 0 20px rgb(56 189 248 / 0.25), 0 12px 28px rgb(0 0 0 / 0.35);
