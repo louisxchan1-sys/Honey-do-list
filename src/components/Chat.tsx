@@ -114,16 +114,27 @@ export function Chat({ matches, onOpenMatch, user, household, messages, reads, t
     const vv = window.visualViewport
     if (!vv) return
     const fit = () => {
-      document.documentElement.style.setProperty('--vvh', `${vv.height}px`)
+      const typing = vv.height < window.innerHeight - 120
+      if (typing) {
+        document.documentElement.style.setProperty('--vvh', `${vv.height}px`)
+        document.documentElement.style.setProperty('--vvt', `${Math.max(0, vv.offsetTop)}px`)
+      } else {
+        document.documentElement.style.removeProperty('--vvh')
+        document.documentElement.style.removeProperty('--vvt')
+      }
       // Keyboard up (iPhone keeps innerHeight, shrinks the visual viewport): hide the tab bar under it.
-      document.body.classList.toggle('typing', vv.height < window.innerHeight - 120)
+      document.body.classList.toggle('typing', typing)
       window.scrollTo(0, 0)
+      if (stick.current && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
     }
     fit()
     vv.addEventListener('resize', fit)
+    vv.addEventListener('scroll', fit)
     return () => {
       vv.removeEventListener('resize', fit)
+      vv.removeEventListener('scroll', fit)
       document.documentElement.style.removeProperty('--vvh')
+      document.documentElement.style.removeProperty('--vvt')
       document.body.classList.remove('typing')
     }
   }, [])

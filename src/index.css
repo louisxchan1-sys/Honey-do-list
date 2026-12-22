@@ -24,7 +24,12 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-height: 100dvh; }
+html { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body {
+  position: fixed; inset: 0; margin: 0; width: 100%; height: 100%;
+  overflow: hidden; overscroll-behavior: none;
+}
+#root { width: 100%; height: 100%; overflow: hidden; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
 button:disabled { opacity: 0.45; cursor: default; }
 input, textarea { font: inherit; color: inherit; }
@@ -62,8 +67,10 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 
 /* ---------- Centered screens ---------- */
 .center-screen {
-  min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 14px; padding: 32px 24px; text-align: center; max-width: 420px; margin: 0 auto;
+  height: 100%; width: 100%; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+  gap: 14px; padding: calc(32px + env(safe-area-inset-top, 0px)) max(24px, calc((100% - 372px) / 2)) calc(32px + var(--safe-bottom));
+  text-align: center;
 }
 .center-screen h1 { font-size: 26px; }
 .brand { font-size: 34px !important; letter-spacing: -0.02em; color: var(--brand-ink); }
@@ -72,7 +79,20 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 
 /* ---------- Main app ---------- */
-.app { max-width: 560px; margin: 0 auto; padding: env(safe-area-inset-top, 0px) 0 calc(110px + var(--safe-bottom)); }
+.app-shell {
+  position: fixed; top: var(--vvt, 0px); left: 0; right: 0; width: 100%;
+  height: 100%; height: var(--vvh, 100dvh);
+  display: flex; flex-direction: column; overflow: hidden; overscroll-behavior: none; background: var(--bg);
+}
+.app-scroll {
+  flex: 1 1 auto; min-height: 0; width: 100%; overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior-y: contain; overscroll-behavior-x: none; -webkit-overflow-scrolling: touch;
+}
+.app-pane-chat {
+  flex: 1 1 auto; min-height: 0; width: 100%; overflow: hidden; overscroll-behavior: none;
+  display: flex; flex-direction: column;
+}
+.app { width: 100%; max-width: 560px; margin: 0 auto; padding: env(safe-area-inset-top, 0px) 0 32px; }
 .topbar { display: flex; justify-content: space-between; align-items: center; padding: 18px 20px 8px; }
 .title-row { display: flex; align-items: center; gap: 12px; }
 .topbar h1 { font-size: 22px; letter-spacing: -0.01em; }
@@ -89,7 +109,7 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .tabs button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.08); }
 
 .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.chips.filter { padding: 12px 20px 4px; overflow-x: auto; flex-wrap: nowrap; }
+.chips.filter { padding: 12px 20px 4px; overflow-x: auto; flex-wrap: nowrap; overscroll-behavior-x: contain; }
 .chip {
   height: 34px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--line);
   background: var(--card); font-size: 14px; white-space: nowrap;
@@ -130,12 +150,13 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 /* ---------- Bottom sheet ---------- */
 .sheet-backdrop {
   position: fixed; inset: 0; background: rgb(30 20 10 / 0.35); display: flex; align-items: flex-end;
-  justify-content: center; z-index: 10; animation: fade 0.15s;
+  justify-content: center; z-index: 10; animation: fade 0.15s; overscroll-behavior: none;
 }
 .sheet {
   width: 100%; max-width: 560px; max-height: 92dvh; overflow-y: auto; background: var(--bg);
   border-radius: 22px 22px 0 0; padding: 10px 20px calc(20px + var(--safe-bottom));
   display: flex; flex-direction: column; gap: 12px; animation: up 0.22s ease-out;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
 }
 .sheet h2 { font-size: 19px; }
 .sheet-handle { width: 40px; height: 5px; border-radius: 3px; background: #ddd2c3; margin: 0 auto 4px; }
@@ -177,11 +198,12 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .seg-sub { font-weight: 500; font-size: 12px; opacity: 0.75; }
 
 /* ---------- Bottom tab bar ---------- */
-.app { padding-bottom: calc(170px + var(--safe-bottom)); }
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center;
-  background: rgb(251 246 239 / 0.94); backdrop-filter: blur(10px); border-top: 1px solid var(--line);
-  padding: 6px 0 calc(6px + var(--safe-bottom));
+  flex: none; position: relative; z-index: 5; width: 100%; display: flex; justify-content: center;
+  background: rgb(251 246 239 / 0.94); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border-top: 1px solid var(--line);
+  padding: 6px env(safe-area-inset-right, 0px) calc(6px + var(--safe-bottom)) env(safe-area-inset-left, 0px);
+  touch-action: none;
 }
 .tabbar button {
   flex: 1; max-width: 200px; display: flex; flex-direction: column; align-items: center; gap: 2px;
@@ -337,7 +359,7 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
 .section-head h3 { font-size: 15px; font-weight: 800; }
 .section-head.general { margin-bottom: 0; }
 .routines .link { font-size: 13px; font-weight: 600; }
-.routine-row { display: flex; gap: 10px; overflow-x: auto; padding: 2px 16px 4px; scrollbar-width: none; }
+.routine-row { display: flex; gap: 10px; overflow-x: auto; padding: 2px 16px 4px; scrollbar-width: none; overscroll-behavior-x: contain; }
 .routine-row::-webkit-scrollbar { display: none; }
 .routine-chip {
   width: 88px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -367,13 +389,13 @@ textarea.field { height: auto; padding: 12px 14px; resize: none; }
   border: 2px solid var(--bg); box-sizing: content-box;
 }
 .chat-page {
-  max-width: 560px; margin: 0 auto; display: flex; flex-direction: column;
-  height: var(--vvh, 100dvh); padding: env(safe-area-inset-top, 0px) 0 calc(64px + var(--safe-bottom));
+  width: 100%; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column;
+  flex: 1 1 auto; min-height: 0; height: 100%;
+  padding: env(safe-area-inset-top, 0px) 0 0;
 }
-body.typing .chat-page { padding-bottom: 0; }
 body.typing .tabbar { display: none; }
 .chat-top { flex: none; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
-.chat-list { flex: 1; overflow-y: auto; padding: 8px 14px 12px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.chat-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 14px 12px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .chat-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 60px 24px; }
 .chat-empty-icon { font-size: 44px; }
 .chat-day { text-align: center; font-size: 12px; color: var(--muted); margin: 14px 0 8px; font-weight: 600; }
@@ -411,7 +433,7 @@ body.typing .tabbar { display: none; }
 .msg-actions .unsend.confirm { background: #fbe9e5; }
 
 .mention {
-  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 200px; text-align: left; padding: 9px 10px;
+  display: flex; align-items: center; gap: 10px; width: 100%; min-width: min(200px, 100%); text-align: left; padding: 9px 10px;
   border-radius: 12px; background: #fff; color: var(--ink); border: 1.5px solid var(--line);
 }
 .mention.gone { color: var(--muted); font-size: 14px; justify-content: center; border-style: dashed; }
