@@ -527,12 +527,16 @@ body.typing .tabbar { display: none; }
 @media (prefers-reduced-motion: reduce) { .icon-btn.spin svg { animation: none; } }
 
 /* ---------- 寵物 ---------- */
-.pet-badge { margin-left: auto; display: grid; place-items: center; }
+.together-home { position: relative; --pet-size: clamp(56px, 100vw - 286px, 120px); }
+/* 貓圖左右有透明邊，預留 86% 闊度已經唔會撞字。 */
+.together-home:has(.pet-badge) .together { gap: 12px; padding-right: calc(var(--pet-size) * 0.86); }
+/* 絕對定位：合照卡本身係 button，唔可以再包一粒掣。top 8px = 卡嘅 margin-top。 */
+.pet-badge { position: absolute; right: 22px; top: calc(50% + 4px); translate: 0 -50%; width: var(--pet-size); height: var(--pet-size); }
 .pet-cat { position: relative; display: inline-block; }
 .pet-cat img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 .pet-cat.fed img { animation: pet-bounce 0.7s ease-out 2; }
 .pet-bowl { position: absolute; left: 50%; bottom: -4px; font-size: 0.6em; translate: -50% 0; opacity: 0; animation: pet-bowl 2s ease-out; }
-.pet-badge .pet-bowl { font-size: 16px; }
+.pet-badge .pet-bowl { font-size: 24px; }
 .pet-heart {
   position: absolute; left: 50%; top: 14%; font-size: 16px; translate: -50% 0; opacity: 0;
   pointer-events: none; animation: pet-heart 1.8s ease-out;
@@ -756,7 +760,6 @@ body.typing .tabbar { display: none; }
   border-top-color: var(--brand);
   border-radius: 50%;
 }
-.pet-badge { background: linear-gradient(#ffefd5,#ffddbd); border-radius: 50%; }
 .pet-portrait { width: 36px; height: 36px; border-radius: 12px; background: #ffeed7; image-rendering: pixelated; }
 .pet-photo .pet-portrait { width: 100%; height: 100%; border-radius: inherit; }
 .us-menu button { min-height: 56px; }
