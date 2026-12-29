@@ -3,11 +3,11 @@ import { disablePush, enablePush, getPushState, PushSetupError, sendTestPush, ty
 
 const HINT: Record<PushState, string> = {
   unsupported: '這個瀏覽器不支援通知。',
-  'needs-home-screen': 'iPhone 要先用 Safari「分享 → 加入主畫面」，再從主畫面打開才可開啟通知。',
-  'not-configured': '通知尚未設定好（缺少推送金鑰）。',
+  'needs-home-screen': 'iPhone 須先用 Safari「分享 → 加入主畫面」，再從主畫面開啟才可啟用通知。',
+  'not-configured': '通知尚未設定完成（缺少推送金鑰）。',
   denied: '通知已被封鎖，請到手機「設定 → 通知 → Honey-do」重新允許。',
-  off: '對方新增或指派事項、對方完成事項，以及每朝 8 點到期提醒。',
-  on: '這部裝置會收到通知。',
+  off: '接收新任務、任務完成、聊天訊息、購物更新、小遊戲邀請及每朝 8 時提醒。',
+  on: '這部裝置已開啟通知。',
 }
 
 function explain(e: unknown) {
@@ -17,11 +17,11 @@ function explain(e: unknown) {
     case 'permission':
       return '未能取得通知權限，請再按一次「開啟」。'
     case 'service-worker':
-      return '程式未準備好。請完全關閉 App 再打開，然後再試。'
+      return '程式尚未準備完成，請完全關閉 App 再重新開啟後重試。'
     case 'subscribe':
       return e.timedOut
-        ? '連接推送服務逾時。請確認用 Chrome 打開（唔好用 LINE／WhatsApp 內置瀏覽器），手機已登入 Google 帳戶並有 Google Play 服務，網絡正常，然後再試。'
-        : `推送服務拒絕登記${code ? `（${code}）` : ''}。請截圖話我知。`
+        ? '連接推送服務逾時。請改用 Chrome 或主畫面 App 開啟（勿使用通訊軟件內置瀏覽器），並確認網絡正常後重試。'
+        : `推送服務拒絕登記${code ? `（${code}）` : ''}，請稍後再試。`
     case 'save':
       return '儲存設定失敗，請檢查網絡後再試。'
   }

@@ -18,6 +18,7 @@ import {
   type DateRegion,
 } from '../lib/datePlaces'
 import { datePlaceFrom, hasMapsKey, loadMaps, type GMaps } from '../lib/maps'
+import { useEscape } from '../lib/useEscape'
 
 export interface MapsAdapter {
   enabled: boolean
@@ -51,6 +52,8 @@ export function DatePlaceSheet({ place, onSave, onClose, onDelete, maps }: Props
   const [mapsPicked, setMapsPicked] = useState(false)
 
   const acBox = useRef<HTMLDivElement>(null)
+
+  useEscape(onClose)
 
   useEffect(() => {
     if (!mapsEnabled) return
@@ -113,7 +116,7 @@ export function DatePlaceSheet({ place, onSave, onClose, onDelete, maps }: Props
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <form className="sheet date-sheet" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+      <form className="sheet date-sheet" role="dialog" aria-modal="true" aria-label={place ? '修改約會地方' : '新增約會地方'} onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="sheet-handle" />
         <h2>{place ? '修改約會地方' : '新增約會地方'}</h2>
 
@@ -133,7 +136,7 @@ export function DatePlaceSheet({ place, onSave, onClose, onDelete, maps }: Props
                 target="_blank"
                 rel="noreferrer"
               >
-                去 Maps 搵地址 ↗
+                前往 Google Maps 搜尋地址 ↗
               </a>
             )}
           </div>

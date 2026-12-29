@@ -1,27 +1,32 @@
 // Run: npm test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_CENTS, donutSegments, amountInput, byCategory, formatHKD, monthRange, monthTotal, parseAmount } from './expenses.ts'
+import { MAX_CENTS, donutSegments, amountInput, byCategory, formatHKD, formatHKDFixed, monthRange, monthTotal, parseAmount } from './expenses.ts'
 
 test('parseAmount converts dollars to cents', () => {
   assert.equal(parseAmount('12'), 1200)
   assert.equal(parseAmount('12.5'), 1250)
   assert.equal(parseAmount(' 0.05 '), 5)
   assert.equal(parseAmount('999999.99'), MAX_CENTS)
+  assert.equal(parseAmount('1,250'), 125000)
+  assert.equal(parseAmount('$1,250.5'), 125050)
+  assert.equal(parseAmount('.5'), 50)
 })
 
 test('parseAmount rejects bad input', () => {
-  for (const s of ['', '0', '0.00', '-3', '1.234', 'abc', '1,000', '.5', '1.', '1000000']) assert.equal(parseAmount(s), null, s)
+  for (const s of ['', '0', '0.00', '-3', '1.234', 'abc', '1,,000', '12,34', '1.', '1000000']) assert.equal(parseAmount(s), null, s)
 })
 
 test('amountInput round-trips', () => {
   for (const c of [1, 5, 1250, 1299, 100000]) assert.equal(parseAmount(amountInput(c)), c)
 })
 
-test('formatHKD', () => {
+test('formatHKD and formatHKDFixed', () => {
   assert.equal(formatHKD(1200), '$12')
   assert.equal(formatHKD(1250), '$12.50')
   assert.equal(formatHKD(MAX_CENTS), '$999,999.99')
+  assert.equal(formatHKDFixed(4200), '$42.00')
+  assert.equal(formatHKDFixed(18850), '$188.50')
 })
 
 test('monthTotal and byCategory', () => {

@@ -41,23 +41,29 @@ export function togetherStats(startDate: string, today = todayISO()): TogetherSt
   }
 }
 
-/** 將相片裁成正方形並壓細，回傳 JPEG data URL（約 30–60 KB），可直接存入 Firestore。 */
-export async function shrinkPhoto(file: File, size = 480): Promise<string> {
+/** 將相片裁成正方形並壓細，自動控制大小低於 Firestore 300KB 上限（目標 ≤ 240KB）。 */
+export async function shrinkPhoto(file: File, size = 480, maxBytes = 240_000): Promise<string> {
   const url = URL.createObjectURL(file)
   try {
     const img = await new Promise<HTMLImageElement>((ok, fail) => {
       const i = new Image()
       i.onload = () => ok(i)
-      i.onerror = () => fail(new Error('讀唔到呢張相'))
+      i.onerror = () => fail(new Error('未能讀取這張相片，請嘗試其他格式。'))
       i.src = url
     })
     const side = Math.min(img.naturalWidth, img.naturalHeight)
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = size
-    canvas.getContext('2d')!.drawImage(
-      img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size,
-    )
-    return canvas.toDataURL('image/jpeg', 0.8)
+    let dim = size
+    for (const quality of [0.8, 0.65, 0.5, 0.38]) {
+      canvas.width = canvas.height = dim
+      canvas.getContext('2d')!.drawImage(
+        img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, dim, dim,
+      )
+      const dataUrl = canvas.toDataURL('image/jpeg', quality)
+      if (dataUrl.length <= maxBytes) return dataUrl
+      dim = Math.max(320, Math.round(dim * 0.8))
+    }
+    return canvas.toDataURL('image/jpeg', 0.3)
   } finally {
     URL.revokeObjectURL(url)
   }

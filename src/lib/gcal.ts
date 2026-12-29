@@ -31,31 +31,45 @@ export interface GoogleSettings {
 export const getGoogleSettings = () => api<GoogleSettings>('GET', '?settings=1')
 
 export type People = Record<Who, PersonCal>
-const EMPTY: People = { me: { status: 'ok', events: [] }, partner: { status: 'ok', events: [] } }
+const EMPTY_OK: People = { me: { status: 'ok', events: [] }, partner: { status: 'ok', events: [] } }
+const EMPTY_ERR: People = { me: { status: 'error', events: [] }, partner: { status: 'error', events: [] } }
+
+interface FetchResult {
+  reqId: string
+  people: People | null
+  failed: boolean
+}
 
 /**
- * Both people's events for [from, to]. Shows this browser's last copy straight away and while offline;
- * bump `version` to refetch. `stale` is true when what is shown did not come from the network.
+ * Both people's events for [from, to]. Shows cached copy straight away;
+ * accurately separates offline cached display vs online API failure.
  */
 export function useCalendar(hid: string, from: string, to: string, version: number) {
   const key = cacheKey(hid, from)
-  const [data, setData] = useState<{ people: People; stale: boolean; loading: boolean }>(() => ({ people: cached(key) ?? EMPTY, stale: true, loading: true }))
+  const reqId = `${key}:${to}:${version}`
+  const [result, setResult] = useState<FetchResult | null>(null)
 
   useEffect(() => {
-    let live = true // a slower answer for a month we already left must not overwrite the new one
-    setData({ people: cached(key) ?? EMPTY, stale: true, loading: true })
+    let live = true
     api<People>('GET', `?hid=${encodeURIComponent(hid)}&from=${from}&to=${to}`)
       .then((people) => {
-        try { localStorage.setItem(key, JSON.stringify(people)) } catch { /* storage full or blocked: just no offline copy */ }
-        if (live) setData({ people, stale: false, loading: false })
+        try { localStorage.setItem(key, JSON.stringify(people)) } catch { /* ignore */ }
+        if (live) setResult({ reqId, people, failed: false })
       })
       .catch((e) => {
         console.warn('calendar load failed', e)
-        if (live) setData((d) => ({ ...d, loading: false }))
+        if (live) setResult({ reqId, people: null, failed: true })
       })
     return () => { live = false }
-  }, [hid, from, to, key, version])
-  return data
+  }, [hid, from, to, key, reqId])
+
+  const cachedCopy = cached(key)
+  const settled = result?.reqId === reqId
+  const loading = !settled
+  const failed = settled && result.failed
+  const people = settled && result.people ? result.people : cachedCopy ?? (failed ? EMPTY_ERR : EMPTY_OK)
+  const stale = Boolean(cachedCopy && (!settled || failed))
+  return { people, stale, loading, failed, hasCache: Boolean(cachedCopy) }
 }
 
 const cacheKey = (hid: string, from: string) => `honeydo.cal.${hid}.${from}`

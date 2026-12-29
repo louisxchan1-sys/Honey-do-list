@@ -25,7 +25,7 @@ export function TaskItem({ task, household, myUid, popping, onToggle, onOpen }: 
 
   return (
     <li className={`task ${task.done ? 'done' : ''} ${popping ? 'popping' : ''} ${task.urgent && !task.done ? 'urgent' : ''}`}>
-      <button className="check" onClick={onToggle} aria-label={task.done ? '標示為未完成' : '標示為完成'}>
+      <button className="check" disabled={popping} onClick={onToggle} aria-label={task.done ? '標示為未完成' : '標示為完成'}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9" /></svg>
       </button>
       <button className="task-body tap" onClick={onOpen}>

@@ -45,6 +45,9 @@ test('itemsOn: all-day first, then by time; view filter; overdue tasks fold into
   assert.deepEqual(titles('partner'), ['birthday', 'clean', 'cat food'])
   assert.deepEqual(titles('me', '2026-12-12'), ['bill'])
   assert.deepEqual([...whoOn('2026-12-13', 'both', people, tasks)].sort(), ['both', 'me', 'partner'])
+  const overdueOnly = [{ id: 't1', title: 'bill', who: 'me' as const, date: '2026-12-10' }]
+  const noEvents: Record<Who, PersonCal> = { me: { status: 'ok', events: [] }, partner: { status: 'ok', events: [] } }
+  assert.deepEqual([...whoOn('2026-12-13', 'both', noEvents, overdueOnly, '2026-12-13')], ['me'])
 })
 
 test('monthGrid starts on Sunday and covers 6 weeks', () => {

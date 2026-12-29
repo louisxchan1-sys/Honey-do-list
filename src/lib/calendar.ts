@@ -75,11 +75,13 @@ export function itemsOn(date: string, today: string, view: View, people: Record<
   return [...events, ...due]
 }
 
-/** 邊個喺呢日有嘢（月曆上嘅色點）。 */
-export function whoOn(date: string, view: View, people: Record<Who, PersonCal>, tasks: CalTask[]): Set<Who | 'both'> {
+/** 誰在這日有安排（月曆上的色點）。提供 today 時，逾期未完成任務一併計入今日。 */
+export function whoOn(date: string, view: View, people: Record<Who, PersonCal>, tasks: CalTask[], today?: string): Set<Who | 'both'> {
   const s = new Set<Who | 'both'>()
   for (const w of ['me', 'partner'] as Who[]) if (inView(w, view) && people[w].events.some((e) => onDate(e, date))) s.add(w)
-  for (const t of tasks) if (t.date === date && inView(t.who, view)) s.add(t.who)
+  for (const t of tasks) {
+    if (inView(t.who, view) && (t.date === date || (today !== undefined && date === today && t.date < today))) s.add(t.who)
+  }
   return s
 }
 

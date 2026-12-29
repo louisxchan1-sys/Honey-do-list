@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { todayISO } from '../lib/dates'
 import { MAX_TRIP_DAYS, tripDates } from '../lib/itinerary'
+import { useEscape } from '../lib/useEscape'
 import type { Trip, TripInput } from '../lib/types'
 
 interface Props {
@@ -16,6 +17,8 @@ export function TripSheet({ trip, onSave, onDelete, onClose }: Props) {
   const [endDate, setEndDate] = useState(trip?.endDate ?? todayISO())
   const [confirming, setConfirming] = useState(false)
 
+  useEscape(onClose)
+
   const days = tripDates(startDate, endDate)
   const rangeBad = startDate > endDate || days.length === 0
   const dropped = trip ? Object.keys(trip.days).filter((d) => !days.includes(d) && trip.days[d].length) : []
@@ -28,7 +31,7 @@ export function TripSheet({ trip, onSave, onDelete, onClose }: Props) {
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+      <form className="sheet" role="dialog" aria-modal="true" aria-label={trip ? '修改行程' : '新增行程'} onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="sheet-handle" />
         <h2>{trip ? '修改行程' : '新增行程'}</h2>
 

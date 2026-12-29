@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { addDoc, collection, deleteDoc, deleteField, doc, FieldPath, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { db } from './firebase'
 import { tripDates } from './itinerary'
+import { listenWithRetry } from './listen'
 import type { Stop, Trip, TripInput } from './types'
 
 const tripsCol = (hid: string) => collection(db!, 'households', hid, 'trips')
@@ -9,13 +10,15 @@ const tripsCol = (hid: string) => collection(db!, 'households', hid, 'trips')
 export function useTrips(hid: string) {
   const [trips, setTrips] = useState<Trip[] | null>(null)
   useEffect(() => {
-    if (!db) return
+    if (!db || !hid) return
     const q = query(tripsCol(hid), orderBy('startDate', 'desc'))
-    return onSnapshot(
-      q,
-      { includeMetadataChanges: true },
-      (snap) => setTrips(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Trip)),
-      (e) => console.error('trips listener', e),
+    return listenWithRetry((onError) =>
+      onSnapshot(
+        q,
+        { includeMetadataChanges: true },
+        (snap) => setTrips(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Trip)),
+        onError,
+      ),
     )
   }, [hid])
   return trips
