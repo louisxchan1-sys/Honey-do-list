@@ -10,12 +10,15 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       // Custom service worker (src/sw.ts): offline cache + Web Push.
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pet/*.webp'],
+      injectManifest: {
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,ico}'],
+      },
       manifest: {
         name: 'Honey-do 家務清單',
         short_name: 'Honey-do',

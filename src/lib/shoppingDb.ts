@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
 import { db } from './firebase'
 import { feedPet } from './data'
+import { listenWithRetry } from './listen'
 import { notifyShopping } from './push'
 import { clearPlan, type ShopInput, type ShopItem } from './shopping'
 
@@ -11,11 +12,13 @@ const shoppingCol = (hid: string) => collection(db!, 'households', hid, 'shoppin
 export function useShopping(hid: string) {
   const [items, setItems] = useState<ShopItem[] | null>(null)
   useEffect(() => {
-    if (!db) return
-    return onSnapshot(
-      shoppingCol(hid),
-      (snap) => setItems(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as ShopItem)),
-      (e) => console.error('shopping listener', e),
+    if (!db || !hid) return
+    return listenWithRetry((onError) =>
+      onSnapshot(
+        shoppingCol(hid),
+        (snap) => setItems(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as ShopItem)),
+        onError,
+      ),
     )
   }, [hid])
   return items

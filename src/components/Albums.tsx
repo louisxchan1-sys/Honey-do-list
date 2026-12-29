@@ -4,12 +4,11 @@ import {
   PET_ALBUM_ID, PET_NAME, addUsAlbum, deleteAlbum, setPetAlbum, updateAlbum, useAlbums,
   type Album, type AlbumInput,
 } from '../lib/albums'
+import { fire } from '../lib/toast'
 import type { Household } from '../lib/types'
 import { AlbumSheet } from './AlbumSheet'
 
 type Editing = { kind: 'pet' } | { kind: 'new' } | { kind: 'edit'; album: Album } | null
-
-const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
 
 function AlbumCard({ album, onEdit }: { album: Album; onEdit: () => void }) {
   return (
@@ -49,13 +48,8 @@ export function Albums({ user, household, petName = PET_NAME }: { user: User; ho
   return (
     <div className="app">
       <header className="topbar">
-        <div className="title-row">
-          <div>
-            <h1>相簿</h1>
-            <p className="muted small">相片和影片都存在 Google 相簿</p>
-          </div>
-        </div>
-        <button className="icon-btn add" onClick={() => setEditing({ kind: 'new' })} aria-label="新增相簿">＋</button>
+        <h1>相簿</h1>
+        <button className="icon-btn add tap" onClick={() => setEditing({ kind: 'new' })} aria-label="新增相簿">＋</button>
       </header>
 
       <main className="list">

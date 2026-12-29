@@ -32,11 +32,10 @@ import {
 } from '../lib/datePlacesDb'
 import { haptic } from '../lib/haptics'
 import { notifyChat, notifyPartner } from '../lib/push'
+import { fire, showToast } from '../lib/toast'
 import type { Household, TaskInput } from '../lib/types'
 import { DatePlaceDetailSheet, RandomDrawSheet, ScheduleDateSheet, VisitCheckInSheet } from './DatePlaceModals'
 import { DatePlaceSheet, type MapsAdapter } from './DatePlaceSheet'
-
-const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
 
 export interface DatePlacesStore {
   places: DatePlace[] | null
@@ -55,9 +54,7 @@ interface Props {
   household: Household
   onOpenCalendar?: () => void
   onOpenChat?: () => void
-  /** 可選外部資料源（供測試或本機預覽注入）；預設使用 Firestore。 */
   store?: DatePlacesStore
-  /** 可選 Google Maps 載入器（預設使用環境變數設定）。 */
   maps?: MapsAdapter
 }
 
@@ -81,7 +78,6 @@ export function DatePlaces({ user, household, onOpenCalendar, onOpenChat, store,
   const [visitingId, setVisitingId] = useState<string | null>(null)
   const [scheduling, setScheduling] = useState<DatePlace | null>(null)
   const [drawing, setDrawing] = useState(false)
-  const [toast, setToast] = useState<{ text: string; action?: 'calendar' | 'chat' } | null>(null)
 
   const actions: Omit<DatePlacesStore, 'places'> = store ?? {
     add: (input) => addDatePlace(hid, me, input),
@@ -107,57 +103,76 @@ export function DatePlaces({ user, household, onOpenCalendar, onOpenChat, store,
   const detailPlace = detailId ? all.find((p) => p.id === detailId) ?? null : null
   const visitingPlace = visitingId ? all.find((p) => p.id === visitingId) ?? null : null
 
-  function showToast(text: string, action?: 'calendar' | 'chat') {
-    setToast({ text, action })
-  }
-
   function handleSave(input: DatePlaceInput) {
     haptic('success')
-    if (editing === 'new') {
-      fire(actions.add(input))
-      showToast(`已加入「${input.name}」`)
-    } else if (editing) {
-      fire(actions.update(editing.id, input))
-      showToast(`已更新「${input.name}」`)
-    }
+    const isNew = editing === 'new'
+    const targetId = editing && editing !== 'new' ? editing.id : null
     setEditing(null)
+    fire(
+      (isNew ? actions.add(input) : actions.update(targetId!, input)).then(() => {
+        showToast(isNew ? `已加入「${input.name}」` : `已更新「${input.name}」`, { tone: 'success' })
+      }),
+      '未能儲存約會地方，請稍後再試。',
+    )
   }
 
   function handleToggleWant(p: DatePlace) {
     const next = !(p.wants?.[me] === true)
     haptic(next ? 'success' : 'tap')
-    fire(actions.toggleWant(p.id, next))
+    fire(actions.toggleWant(p.id, next), '未能更新想去心心。')
   }
 
   function handleSaveVisit(p: DatePlace, visitedDate: string, review: Partial<DateReview> | null) {
     haptic('success')
-    fire(actions.markVisited(p.id, visitedDate, review))
     setVisitingId(null)
-    showToast(`已打卡「${p.name}」`)
+    fire(
+      actions.markVisited(p.id, visitedDate, review).then(() => {
+        showToast(`已儲存「${p.name}」打卡`, { tone: 'success' })
+      }),
+      '未能儲存打卡紀錄。',
+    )
   }
 
   function handleReopenWant(p: DatePlace) {
     haptic('tap')
-    fire(actions.reopenWant(p.id))
     setVisitingId(null)
-    showToast(`已移回想去清單`)
+    fire(
+      actions.reopenWant(p.id).then(() => showToast('已移回想去清單', { tone: 'info' })),
+      '未能更新地點狀態。',
+    )
   }
 
   function handleScheduleConfirm(input: TaskInput) {
     haptic('success')
-    fire(actions.scheduleTask(input))
     setScheduling(null)
     setDrawing(false)
-    showToast('已加入共享日曆', 'calendar')
+    fire(
+      actions.scheduleTask(input).then(() => {
+        showToast('已加入約會任務與日曆', {
+          tone: 'success',
+          actionLabel: onOpenCalendar ? '前往日曆' : undefined,
+          onAction: onOpenCalendar,
+        })
+      }),
+      '未能建立約會任務。',
+    )
   }
 
   function handleShareChat(place: DatePlace, fromDraw = false) {
     if (!partnerUid) return
     haptic('success')
     const text = buildShareChatText(place, { fromDraw })
-    fire(actions.shareChat(text))
     setDrawing(false)
-    showToast(`已分享「${place.name}」到聊天室`, 'chat')
+    fire(
+      actions.shareChat(text).then(() => {
+        showToast(`已分享「${place.name}」到聊天室`, {
+          tone: 'success',
+          actionLabel: onOpenChat ? '前往聊天室' : undefined,
+          onAction: onOpenChat,
+        })
+      }),
+      '未能分享至聊天室。',
+    )
   }
 
   const hasFilters = category !== 'all' || region !== 'all' || mutualOnly
@@ -166,25 +181,22 @@ export function DatePlaces({ user, household, onOpenCalendar, onOpenChat, store,
     <div className="app date-page">
       <header className="topbar">
         <h1>想去的約會地方</h1>
-        <button className="icon-btn add tap" onClick={() => { haptic('tap'); setEditing('new') }} aria-label="新增約會地方">
-          ＋
-        </button>
-      </header>
-
-      {toast && (
-        <div className="date-toast" role="status">
-          <span>{toast.text}</span>
-          <div className="date-toast-actions">
-            {toast.action === 'calendar' && onOpenCalendar && (
-              <button type="button" className="link" onClick={onOpenCalendar}>去日曆睇</button>
-            )}
-            {toast.action === 'chat' && onOpenChat && (
-              <button type="button" className="link" onClick={onOpenChat}>去聊天室</button>
-            )}
-            <button type="button" className="date-toast-close" onClick={() => setToast(null)} aria-label="關閉提示">✕</button>
-          </div>
+        <div className="topbar-actions">
+          {status === 'want' && wantCountTotal > 0 && (
+            <button
+              type="button"
+              className="date-draw-pill tap"
+              onClick={() => { haptic('tap'); setDrawing(true) }}
+              aria-label="隨機抽籤去邊度"
+            >
+              🎲 抽籤
+            </button>
+          )}
+          <button className="icon-btn add tap" onClick={() => { haptic('tap'); setEditing('new') }} aria-label="新增約會地方">
+            ＋
+          </button>
         </div>
-      )}
+      </header>
 
       <nav className="tabs">
         <button
@@ -205,62 +217,48 @@ export function DatePlaces({ user, household, onOpenCalendar, onOpenChat, store,
         </button>
       </nav>
 
-      {status === 'want' && wantCountTotal > 0 && (
-        <div className="date-draw-bar">
-          <button type="button" className="date-draw-trigger tap" onClick={() => { haptic('tap'); setDrawing(true) }}>
-            <span>🎲 今日去邊度？</span>
-            <span className="date-draw-go">抽籤 ›</span>
-          </button>
-        </div>
-      )}
+      {/* 精簡單層篩選列：地區下拉＋都想去開關＋分類橫捲（附右緣漸層提示）。 */}
+      <div className="date-filter-bar">
+        <select
+          className={`date-region-select${region !== 'all' ? ' on' : ''}`}
+          aria-label="按地區篩選"
+          value={region}
+          onChange={(e) => { haptic('tap'); setRegion(e.target.value as DateRegion | 'all') }}
+        >
+          <option value="all">全部地區</option>
+          {DATE_REGIONS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+        </select>
 
-      <div className="chips filter date-filter-row" aria-label="分類與心心篩選">
         {status === 'want' && household.members.length >= 2 && (
           <button
             type="button"
             className={`chip date-chip-mutual ${mutualOnly ? 'on' : ''}`}
+            aria-pressed={mutualOnly}
             onClick={() => { haptic('tap'); setMutualOnly((v) => !v) }}
           >
-            ❤️❤️ 都想去{mutualCount > 0 ? ` ${mutualCount}` : ''}
+            ❤️❤️{mutualCount > 0 ? ` ${mutualCount}` : ''}
           </button>
         )}
-        <button
-          type="button"
-          className={`chip ${category === 'all' ? 'on' : ''}`}
-          onClick={() => { haptic('tap'); setCategory('all') }}
-        >
-          全部分類
-        </button>
-        {DATE_CATEGORIES.map((c) => (
-          <button
-            type="button"
-            key={c.id}
-            className={`chip ${category === c.id ? 'on' : ''}`}
-            onClick={() => { haptic('tap'); setCategory(c.id) }}
-          >
-            {c.emoji} {c.label}
-          </button>
-        ))}
-      </div>
 
-      <div className="chips filter date-region-row" aria-label="地區篩選">
-        <button
-          type="button"
-          className={`chip ${region === 'all' ? 'on' : ''}`}
-          onClick={() => { haptic('tap'); setRegion('all') }}
-        >
-          全部地區
-        </button>
-        {DATE_REGIONS.map((r) => (
+        <div className="date-cat-scroll" aria-label="分類篩選">
           <button
             type="button"
-            key={r.id}
-            className={`chip ${region === r.id ? 'on' : ''}`}
-            onClick={() => { haptic('tap'); setRegion(r.id) }}
+            className={`chip ${category === 'all' ? 'on' : ''}`}
+            onClick={() => { haptic('tap'); setCategory('all') }}
           >
-            {r.label}
+            全部
           </button>
-        ))}
+          {DATE_CATEGORIES.map((c) => (
+            <button
+              type="button"
+              key={c.id}
+              className={`chip ${category === c.id ? 'on' : ''}`}
+              onClick={() => { haptic('tap'); setCategory(c.id) }}
+            >
+              {c.emoji} {c.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <main className="list">
@@ -268,7 +266,7 @@ export function DatePlaces({ user, household, onOpenCalendar, onOpenChat, store,
           <p role="status" className="muted center loading">載入中…</p>
         ) : visible.length === 0 ? (
           <div className="empty date-empty">
-            <p>{hasFilters ? '未有符合篩選條件嘅地方' : status === 'want' ? '未有想去嘅地方' : '未有已去過嘅打卡'}</p>
+            <p>{hasFilters ? '未有符合篩選條件的地方' : status === 'want' ? '未有想去的地方' : '未有已去過的打卡'}</p>
             {hasFilters ? (
               <button
                 type="button"
@@ -320,15 +318,17 @@ export function DatePlaces({ user, household, onOpenCalendar, onOpenChat, store,
                       </span>
                     </button>
 
-                    <button
-                      type="button"
-                      className={`date-heart-btn tap ${myWant ? 'on' : ''}`}
-                      aria-label={myWant ? `取消「${p.name}」想去心心` : `點亮「${p.name}」想去心心`}
-                      aria-pressed={myWant}
-                      onClick={() => handleToggleWant(p)}
-                    >
-                      {myWant ? '❤️' : '♡'}
-                    </button>
+                    {p.status === 'want' && (
+                      <button
+                        type="button"
+                        className={`date-heart-btn tap ${myWant ? 'on' : ''}`}
+                        aria-label={myWant ? `取消「${p.name}」想去心心` : `點亮「${p.name}」想去心心`}
+                        aria-pressed={myWant}
+                        onClick={() => handleToggleWant(p)}
+                      >
+                        {myWant ? '❤️' : '♡'}
+                      </button>
+                    )}
                   </div>
 
                   {p.address && <p className="date-card-addr">📍 {p.address}</p>}
@@ -411,10 +411,12 @@ export function DatePlaces({ user, household, onOpenCalendar, onOpenChat, store,
               ? () => {
                   haptic('tap')
                   const id = editing.id
-                  fire(actions.remove(id))
                   setEditing(null)
                   if (detailId === id) setDetailId(null)
-                  showToast('已刪除地點')
+                  fire(
+                    actions.remove(id).then(() => showToast('已刪除地點', { tone: 'info' })),
+                    '未能刪除地點。',
+                  )
                 }
               : undefined
           }

@@ -37,24 +37,28 @@ export function CatTapGame({ seed, difficulty, meName, oppName, oppScore, onLive
   const [shake, setShake] = useState(false)
 
   const playing = introDone && !shell.showTutorial
-  const startRef = useRef<number | null>(null)
+  const elapsedRef = useRef(0)
+  const startedRef = useRef(false)
   const finishedRef = useRef(false)
   const feverPlayed = useRef(false)
   const popSeq = useRef(1)
   const stateRef = useRef(state)
   useEffect(() => { stateRef.current = state }, [state])
 
-  // 啟動 30 秒計時循環
+  // 啟動 30 秒計時循環（打開 ? 教學時自動暫停計時，關閉後接著倒數）
   useEffect(() => {
     if (!playing) return
-    if (startRef.current === null) {
-      startRef.current = Date.now()
+    if (!startedRef.current) {
+      startedRef.current = true
       onLive?.(0)
     }
-    const start = startRef.current
+    let lastTs = performance.now()
     let raf = 0
-    const tick = () => {
-      const t = Date.now() - start
+    const tick = (nowTs: number) => {
+      const dt = Math.min(100, Math.max(0, nowTs - lastTs))
+      lastTs = nowTs
+      elapsedRef.current += dt
+      const t = elapsedRef.current
       setElapsed(t)
       if (isFeverTime(t) && !feverPlayed.current) {
         feverPlayed.current = true

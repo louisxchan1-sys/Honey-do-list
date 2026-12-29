@@ -109,17 +109,36 @@ export function notifyChat(householdId: string, messageId: string) {
   return callNotify({ householdId, messageId, kind: 'chat' })
 }
 
+/** Tell the partner about a game invite or acceptance. */
+export function notifyGame(householdId: string, matchId: string, event: 'invite' | 'accepted') {
+  return callNotify({ householdId, matchId, event, kind: 'game' })
+}
+
 const SHOP_NOTIFY_WAIT = 60_000
-const shopBatchers = new Map<string, (itemId: string) => void>()
+const shopBatchers = new Map<string, ReturnType<typeof debounceBatch<string>>>()
+let shopUnloadBound = false
+
+function flushAllShopping() {
+  for (const batcher of shopBatchers.values()) batcher.flushNow()
+}
+
+function bindShopFlush() {
+  if (shopUnloadBound || typeof window === 'undefined') return
+  shopUnloadBound = true
+  window.addEventListener('pagehide', flushAllShopping)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushAllShopping()
+  })
+}
 
 /**
- * 購物清單加咗嘢：1 分鐘內冇再加先通知一次（「X 加咗 3 項：…」）。
- * shortcut: 計時只喺 app 開住時行，1 分鐘內關 app 會漏發；要保證送達就改用伺服器排程。
+ * 購物清單新增項目：1 分鐘內未再新增則合併通知一次；切換背景或關閉頁面時以 keepalive 立即送出。
  */
 export function notifyShopping(householdId: string, itemId: string) {
+  bindShopFlush()
   let add = shopBatchers.get(householdId)
   if (!add) {
-    add = debounceBatch<string>(SHOP_NOTIFY_WAIT, (itemIds) => callNotify({ householdId, itemIds, kind: 'shopping' }))
+    add = debounceBatch<string>(SHOP_NOTIFY_WAIT, (itemIds) => callNotify({ householdId, itemIds, kind: 'shopping' }, true))
     shopBatchers.set(householdId, add)
   }
   add(itemId)
@@ -128,7 +147,7 @@ export function notifyShopping(householdId: string, itemId: string) {
 /** A push to this person's own devices, right after turning notifications on. */
 export const sendTestPush = () => callNotify({ kind: 'test' })
 
-async function callNotify(payload: Record<string, string | string[]>) {
+async function callNotify(payload: Record<string, string | string[]>, keepalive = false) {
   try {
     const idToken = await auth?.currentUser?.getIdToken()
     if (!idToken) return
@@ -136,6 +155,7 @@ async function callNotify(payload: Record<string, string | string[]>) {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${idToken}` },
       body: JSON.stringify(payload),
+      keepalive,
     })
   } catch (e) {
     console.warn('notify failed', e)

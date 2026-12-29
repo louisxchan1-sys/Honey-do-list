@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { dateLabel } from '../lib/calendar'
 import { todayISO } from '../lib/dates'
 import { haptic } from '../lib/haptics'
+import { useEscape } from '../lib/useEscape'
 import {
   DATE_CATEGORIES,
   DATE_REGIONS,
@@ -67,6 +68,8 @@ export function RandomDrawSheet({
     if (timerRef.current !== null) window.clearTimeout(timerRef.current)
   }, [])
 
+  useEscape(onClose)
+
   function draw() {
     if (pool.length === 0) return
     haptic('tap')
@@ -106,15 +109,15 @@ export function RandomDrawSheet({
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet date-draw-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="今日去邊度">
+      <div className="sheet date-draw-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="隨機抽籤">
         <div className="sheet-handle" />
-        <h2>🎲 今日去邊度？</h2>
+        <h2>🎲 今日去哪裏？</h2>
 
         <div className="chips">
           <button
             type="button"
             className={`chip ${mutualOnly ? 'on' : ''}`}
-            disabled={members.length < 2 || mutualCount === 0}
+            disabled={rolling || members.length < 2 || mutualCount === 0}
             onClick={() => { setMutualOnly((v) => !v); setPicked(null) }}
           >
             ❤️❤️ 兩個人都想去{mutualCount > 0 ? ` (${mutualCount})` : ''}
@@ -123,13 +126,14 @@ export function RandomDrawSheet({
 
         <label className="label">分類</label>
         <div className="chips">
-          <button type="button" className={`chip ${category === 'all' ? 'on' : ''}`} onClick={() => { setCategory('all'); setPicked(null) }}>
+          <button type="button" disabled={rolling} className={`chip ${category === 'all' ? 'on' : ''}`} onClick={() => { setCategory('all'); setPicked(null) }}>
             全部
           </button>
           {DATE_CATEGORIES.map((c) => (
             <button
               type="button"
               key={c.id}
+              disabled={rolling}
               className={`chip ${category === c.id ? 'on' : ''}`}
               onClick={() => { setCategory(c.id); setPicked(null) }}
             >
@@ -140,13 +144,14 @@ export function RandomDrawSheet({
 
         <label className="label">地區</label>
         <div className="chips">
-          <button type="button" className={`chip ${region === 'all' ? 'on' : ''}`} onClick={() => { setRegion('all'); setPicked(null) }}>
+          <button type="button" disabled={rolling} className={`chip ${region === 'all' ? 'on' : ''}`} onClick={() => { setRegion('all'); setPicked(null) }}>
             全部
           </button>
           {DATE_REGIONS.map((r) => (
             <button
               type="button"
               key={r.id}
+              disabled={rolling}
               className={`chip ${region === r.id ? 'on' : ''}`}
               onClick={() => { setRegion(r.id); setPicked(null) }}
             >
@@ -185,7 +190,7 @@ export function RandomDrawSheet({
             </div>
           ) : (
             <p className="date-draw-count">
-              {pool.length > 0 ? `符合條件：${pool.length} 個地方` : '未有符合條件嘅想去地方'}
+              {pool.length > 0 ? `符合條件：${pool.length} 個地方` : '未有符合條件的想去地方'}
             </p>
           )}
         </div>
@@ -228,6 +233,8 @@ export function VisitCheckInSheet({
   const [revisit, setRevisit] = useState<RevisitChoice | null>(existing?.revisit ?? null)
   const [comment, setComment] = useState(existing?.comment ?? '')
 
+  useEscape(onClose)
+
   function submit(e: FormEvent) {
     e.preventDefault()
     onSave(visitedDate, { rating, revisit, comment })
@@ -235,7 +242,7 @@ export function VisitCheckInSheet({
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+      <form className="sheet" role="dialog" aria-modal="true" aria-label="打卡簡評" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="sheet-handle" />
         <h2>{place.status === 'visited' ? '打卡簡評' : '標記已去過'} · {place.name}</h2>
 
@@ -265,7 +272,7 @@ export function VisitCheckInSheet({
           {rating && <span className="muted small">{rating} / 5</span>}
         </div>
 
-        <label className="label">會唔會再去？</label>
+        <label className="label">會否再去？</label>
         <div className="segmented">
           {REVISIT_OPTIONS.map((o) => (
             <button
@@ -292,7 +299,7 @@ export function VisitCheckInSheet({
 
         {partnerReview && (partnerReview.rating != null || partnerReview.revisit != null || partnerReview.comment) && (
           <div className="date-partner-review">
-            <strong>{partnerName} 嘅簡評</strong>
+            <strong>{partnerName} 的簡評</strong>
             <div className="date-review-meta">
               {partnerReview.rating != null && <span>{'★'.repeat(partnerReview.rating)}</span>}
               {partnerReview.revisit && <span className="pill partner">{revisitLabel(partnerReview.revisit)}</span>}
@@ -329,6 +336,8 @@ export function ScheduleDateSheet({
   const [title, setTitle] = useState(`約會：${place.name}`)
   const [extraNote, setExtraNote] = useState(place.note)
 
+  useEscape(onClose)
+
   const quick = [
     { label: '今日', value: todayISO() },
     { label: '明日', value: todayISO(1) },
@@ -344,9 +353,9 @@ export function ScheduleDateSheet({
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+      <form className="sheet" role="dialog" aria-modal="true" aria-label="加入約會任務" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="sheet-handle" />
-        <h2>📅 加入日曆約會</h2>
+        <h2>📅 加入約會任務</h2>
 
         <input
           className="field big"
@@ -381,9 +390,10 @@ export function ScheduleDateSheet({
           aria-label="約會備註"
         />
 
+        <p className="muted small">會建立一項「一齊」任務並同步顯示於行事曆，不會寫入 Google 日曆。</p>
         <div className="sheet-actions">
           <button type="button" className="btn ghost" onClick={onClose}>取消</button>
-          <button className="btn primary" disabled={!date || !title.trim()}>加入共享日曆</button>
+          <button className="btn primary" disabled={!date || !title.trim()}>加入任務與日曆</button>
         </div>
       </form>
     </div>
@@ -422,6 +432,8 @@ export function DatePlaceDetailSheet({
   const partnerName = partnerUid ? household.memberNames[partnerUid] ?? '對方' : ''
   const navUrl = buildMapsNavUrl(place)
 
+  useEscape(onClose)
+
   const reviewEntries = household.members
     .map((uid) => ({ uid, name: household.memberNames[uid] ?? '成員', review: place.reviews?.[uid] }))
     .filter((e): e is { uid: string; name: string; review: DateReview } =>
@@ -430,19 +442,21 @@ export function DatePlaceDetailSheet({
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet date-detail-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={place.name}>
+      <div className="sheet date-detail-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={place.name}>
         <div className="sheet-handle" />
         <div className="date-detail-head">
           <h2>{cat.emoji} {place.name}</h2>
-          <button
-            type="button"
-            className={`date-heart-btn tap ${myWant ? 'on' : ''}`}
-            aria-label={myWant ? '取消想去心心' : '點亮想去心心'}
-            aria-pressed={myWant}
-            onClick={onToggleWant}
-          >
-            {myWant ? '❤️' : '♡'}
-          </button>
+          {place.status === 'want' && (
+            <button
+              type="button"
+              className={`date-heart-btn tap ${myWant ? 'on' : ''}`}
+              aria-label={myWant ? '取消想去心心' : '點亮想去心心'}
+              aria-pressed={myWant}
+              onClick={onToggleWant}
+            >
+              {myWant ? '❤️' : '♡'}
+            </button>
+          )}
         </div>
 
         <div className="date-meta-row">
@@ -484,7 +498,7 @@ export function DatePlaceDetailSheet({
             </a>
           )}
           <button type="button" className="btn ghost date-mini-btn" onClick={onSchedule}>
-            📅 加入日曆約會
+            📅 加入約會任務
           </button>
           <button type="button" className="btn ghost date-mini-btn" disabled={!partnerUid} onClick={onShare}>
             💬 分享到聊天室

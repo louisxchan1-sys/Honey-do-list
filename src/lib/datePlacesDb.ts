@@ -12,6 +12,7 @@ import {
   updateDoc,
 } from 'firebase/firestore'
 import { db } from './firebase'
+import { listenWithRetry } from './listen'
 import {
   newDatePlaceDoc,
   normalizeReview,
@@ -23,17 +24,19 @@ import {
 
 const datePlacesCol = (hid: string) => collection(db!, 'households', hid, 'datePlaces')
 
-/** 家庭共用嘅「想去的約會地方」清單，null = 載入中。 */
+/** 家庭共用的「想去的約會地方」清單，null = 載入中。 */
 export function useDatePlaces(hid: string) {
   const [places, setPlaces] = useState<DatePlace[] | null>(null)
   useEffect(() => {
-    if (!db) return
+    if (!db || !hid) return
     const q = query(datePlacesCol(hid), orderBy('createdAt', 'desc'))
-    return onSnapshot(
-      q,
-      { includeMetadataChanges: true },
-      (snap) => setPlaces(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as DatePlace)),
-      (e) => console.error('datePlaces listener', e),
+    return listenWithRetry((onError) =>
+      onSnapshot(
+        q,
+        { includeMetadataChanges: true },
+        (snap) => setPlaces(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as DatePlace)),
+        onError,
+      ),
     )
   }, [hid])
   return places
@@ -58,7 +61,7 @@ export function toggleDateWant(hid: string, id: string, uid: string, want: boole
   })
 }
 
-/** 標記為「已去過」並可同時記低自己嘅簡評。 */
+/** 標記為「已去過」並同時更新或清空自己嘅簡評。 */
 export function markDateVisited(
   hid: string,
   id: string,
@@ -66,13 +69,12 @@ export function markDateVisited(
   visitedDate: string,
   review: Partial<DateReview> | null,
 ) {
+  const hasReview = Boolean(review && (review.rating != null || review.revisit != null || (review.comment ?? '').trim() !== ''))
   const patch: Record<string, unknown> = {
     status: 'visited',
     visitedDate: visitedDate || null,
+    [`reviews.${uid}`]: hasReview ? normalizeReview(review!) : deleteField(),
     updatedAt: serverTimestamp(),
-  }
-  if (review && (review.rating != null || review.revisit != null || (review.comment ?? '').trim() !== '')) {
-    patch[`reviews.${uid}`] = normalizeReview(review)
   }
   return updateDoc(doc(datePlacesCol(hid), id), patch)
 }

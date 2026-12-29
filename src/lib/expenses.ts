@@ -28,9 +28,15 @@ export type ExpenseInput = Pick<Expense, 'amount' | 'category' | 'note' | 'date'
 /** 上限 $999,999.99；同 firestore.rules 一致。 */
 export const MAX_CENTS = 99_999_999
 
-/** 「12.5」→ 1250 仙；最多兩位小數，唔合法或超出範圍回 null。 */
+/** 「12.5」「$1,250」「.5」→ 仙；最多兩位小數，不合法或超出範圍回 null。 */
 export function parseAmount(raw: string): number | null {
-  const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(raw.trim())
+  const s = raw.trim().replace(/^HK\$/i, '').replace(/^\$/, '').trim()
+  if (!s) return null
+  // 允許千分位逗號（如 1,250 或 12,345.50），但拒絕連續逗號或不規則逗號位置。
+  if (s.includes(',') && !/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(s)) return null
+  const plain = s.replace(/,/g, '')
+  const normalized = plain.startsWith('.') ? `0${plain}` : plain
+  const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(normalized)
   if (!m) return null
   const cents = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'))
   return cents > 0 && cents <= MAX_CENTS ? cents : null
@@ -43,6 +49,11 @@ export const amountInput = (cents: number) => String(cents / 100)
 export function formatHKD(cents: number): string {
   const digits = cents % 100 === 0 ? 0 : 2
   return '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
+
+/** 統一兩位小數格式（如 $42.00、$188.50），便於記帳清單縱向對齊。 */
+export function formatHKDFixed(cents: number): string {
+  return '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 export const monthTotal = (list: Pick<Expense, 'amount'>[]) => list.reduce((s, e) => s + e.amount, 0)

@@ -1,13 +1,15 @@
 import './PetRoom.css'
 
 /** Fixed sprite canvas anchors the paws, food and forehead across all eight images. */
-export function PetRoom({ src, sick, eating, happy, snack, pat }: {
+export function PetRoom({ src, sick, eating, happy, snack, pat, onLockedSnack, onLockedPat }: {
   src: string
   sick: boolean
   eating: boolean
   happy: boolean
   snack?: () => void
   pat?: () => void
+  onLockedSnack?: () => void
+  onLockedPat?: () => void
 }) {
   return (
     <div className={`pet-stage${sick ? ' sick' : ''}`}>
@@ -46,7 +48,7 @@ export function PetRoom({ src, sick, eating, happy, snack, pat }: {
         </g>
       </svg>
       <div className={`pet-actor${eating ? ' eating' : ''}`}>
-        <button className="pet-touch" aria-label="摸摸貓頭" disabled={!pat} onClick={pat}>
+        <button className={`pet-touch${pat ? '' : ' locked'}`} aria-label="摸摸貓頭" onClick={pat ?? onLockedPat}>
           <img key={src} src={src} alt="" width="192" height="192" />
         </button>
         {happy && <span className="pet-hearts" aria-hidden="true">
@@ -55,7 +57,7 @@ export function PetRoom({ src, sick, eating, happy, snack, pat }: {
             <path stroke="white" strokeWidth="2.6" strokeLinecap="round" d="M5 8q0-2 2-2"/>
           </svg>)}
         </span>}
-        <button className="pet-dish" onClick={snack} disabled={!snack} aria-label="放小食入碗">
+        <button className={`pet-dish${snack ? '' : ' locked'}`} onClick={snack ?? onLockedSnack} aria-label="放小食入碗">
           <svg viewBox="0 0 84 50" aria-hidden="true">
             <ellipse cx="44" cy="42" rx="39" ry="6" fill="#773e30" opacity=".38"/>
             <path stroke="#613e37" strokeWidth="2.5" fill="#df715a" d="M12 14h60l7 23q-2 8-37 8T5 37z"/>

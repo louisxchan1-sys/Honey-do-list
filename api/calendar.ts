@@ -76,7 +76,9 @@ export async function POST(request: Request) {
     const s = (await ref.get()).data() as { uid: string; exp: number; claim?: string; refreshToken?: string; email?: string } | undefined
     if (!s || s.uid !== uid || s.claim !== claim || !s.refreshToken || s.exp < Date.now()) return bad('expired', 410)
     const old = (await linkRef(uid).get()).data() as GoogleLink | undefined
-    await linkRef(uid).set({ refreshToken: s.refreshToken, email: s.email ?? '', calendars: ['primary'] } satisfies GoogleLink)
+    const sameAccount = old && old.email && s.email && old.email === s.email
+    const calendars = sameAccount && old.calendars?.length ? old.calendars : ['primary']
+    await linkRef(uid).set({ refreshToken: s.refreshToken, email: s.email ?? '', calendars } satisfies GoogleLink)
     await ref.delete()
     if (old && old.refreshToken !== s.refreshToken) await revoke(old.refreshToken)
     return Response.json({ ok: true })

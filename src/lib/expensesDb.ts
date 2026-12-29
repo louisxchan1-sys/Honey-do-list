@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore'
 import { db } from './firebase'
 import { feedPet } from './data'
+import { listenWithRetry } from './listen'
 import { monthRange, type Expense, type ExpenseInput } from './expenses'
 
 const expensesCol = (hid: string) => collection(db!, 'households', hid, 'expenses')
@@ -10,19 +11,21 @@ const expensesCol = (hid: string) => collection(db!, 'households', hid, 'expense
 export function useExpenses(hid: string, month: string) {
   const [list, setList] = useState<{ month: string; items: Expense[] } | null>(null)
   useEffect(() => {
-    if (!db) return
+    if (!db || !hid) return
     const [from, to] = monthRange(month)
     const q = query(expensesCol(hid), where('date', '>=', from), where('date', '<', to), orderBy('date', 'desc'))
-    return onSnapshot(
-      q,
-      { includeMetadataChanges: true },
-      (snap) => {
-        const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Expense)
-        const at = (e: Expense) => e.createdAt?.toMillis() ?? Infinity
-        items.sort((a, b) => b.date.localeCompare(a.date) || at(b) - at(a))
-        setList({ month, items })
-      },
-      (e) => console.error('expenses listener', e),
+    return listenWithRetry((onError) =>
+      onSnapshot(
+        q,
+        { includeMetadataChanges: true },
+        (snap) => {
+          const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Expense)
+          const at = (e: Expense) => e.createdAt?.toMillis() ?? Infinity
+          items.sort((a, b) => b.date.localeCompare(a.date) || at(b) - at(a))
+          setList({ month, items })
+        },
+        onError,
+      ),
     )
   }, [hid, month])
   // 切月份時唔好顯示上個月嘅資料。

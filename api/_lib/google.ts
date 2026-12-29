@@ -28,11 +28,14 @@ export function authUrl(request: Request, state: string) {
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`
 }
 
+const FETCH_TIMEOUT_MS = 10_000
+
 async function token(params: Record<string, string>) {
   const { id, secret } = client()
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
     body: new URLSearchParams({ client_id: id, client_secret: secret, ...params }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   })
   const body = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; scope?: string; error?: string }
   return { ok: res.ok, ...body }
@@ -54,6 +57,7 @@ export async function accessToken(refreshToken: string) {
 export async function gapi<T>(access: string, path: string, query: Record<string, string> = {}): Promise<T> {
   const res = await fetch(`https://www.googleapis.com/calendar/v3/${path}?${new URLSearchParams(query)}`, {
     headers: { authorization: `Bearer ${access}` },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   })
   if (res.status === 401) throw new Reauth()
   if (!res.ok) throw new Error(`Google Calendar ${res.status}: ${await res.text()}`)
@@ -61,7 +65,11 @@ export async function gapi<T>(access: string, path: string, query: Record<string
 }
 
 export async function revoke(refreshToken: string) {
-  await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token: refreshToken }) }).catch(() => {})
+  await fetch('https://oauth2.googleapis.com/revoke', {
+    method: 'POST',
+    body: new URLSearchParams({ token: refreshToken }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  }).catch(() => {})
 }
 
 interface GCalendar { id: string; summary: string; primary?: boolean; summaryOverride?: string }

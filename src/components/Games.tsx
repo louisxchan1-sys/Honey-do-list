@@ -14,8 +14,10 @@ import {
   type BestOf, type Difficulty, type GameChoice, type GameId, type Match, type Mode, type Stake,
 } from '../lib/games'
 import { formatKlondikeTime } from '../lib/klondike'
-import { act, addToGallery, addWord, beat, deleteWord, newMatch, pushScore, useGallery, useGameWords, useNow, type LiveMatch } from '../lib/gamesDb'
-import { isMuted, setMuted, sfx } from '../lib/sfx'
+import { act, addToGallery, addWord, beat, deleteWord, newMatch, pushScore, useGallery, useGameWords, useMatches, useNow, type LiveMatch } from '../lib/gamesDb'
+import { sfx, isMuted, setMuted } from '../lib/sfx'
+import { fire } from '../lib/toast'
+import { useEscape } from '../lib/useEscape'
 import type { Household } from '../lib/types'
 import { MatchHighlights } from './ArcadeShell'
 import { CatTapGame } from './CatTapGame'
@@ -25,13 +27,15 @@ import { DrawGuess } from './DrawGuess'
 import { Confetti, GameArt } from './GameArt'
 import { GomokuGame } from './GomokuGame'
 import { KlondikeGame } from './KlondikeGame'
+import { MatchRow } from './MatchCards'
+import { matchStatusLabel } from '../lib/matchLabel'
 import { MemoryGame } from './MemoryGame'
 import { NumRaceGame } from './NumRaceGame'
 import { PinballGame } from './PinballGame'
 
-const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
 const WHEEL_DEFAULT = ['洗碗', '倒垃圾', '按摩十分鐘', '請飲珍奶']
 const ALL: GameId[] = [...VERSUS, 'draw']
+const HISTORY_PAGE = 15
 
 interface RematchPreset {
   choice: GameChoice | 'draw'
@@ -44,14 +48,14 @@ interface RematchPreset {
 interface Props {
   user: User
   household: Household
-  matches: LiveMatch[] | null
   openMatch: string | null
   setOpenMatch: (id: string | null) => void
 }
 
-export function Games({ user, household, matches, openMatch, setOpenMatch }: Props) {
+export function Games({ user, household, openMatch, setOpenMatch }: Props) {
   const me = user.uid
   const partner = household.members.find((m) => m !== me)
+  const matches = useMatches(household.id, me)
   const [creating, setCreating] = useState<RematchPreset | null>(null)
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [muted, setMute] = useState(isMuted)
@@ -127,7 +131,9 @@ export function Games({ user, household, matches, openMatch, setOpenMatch }: Pro
                   <GameArt game={g} size={82} />
                 </div>
                 <b className="lobby-name">{GAMES[g].name}</b>
-                {GAMES[g].coop ? (
+                {g === 'klondike' ? (
+                  <span className="pill both">對戰／合作</span>
+                ) : GAMES[g].coop ? (
                   <span className="pill both">合作</span>
                 ) : !GAMES[g].async ? (
                   <span className="pill live-tag">即時</span>
@@ -179,68 +185,10 @@ export function Games({ user, household, matches, openMatch, setOpenMatch }: Pro
   )
 }
 
-const statusLabel = (m: Match, me: string, names: Record<string, string>) => {
-  if (m.status === 'pending') return m.accepted.includes(me) ? '等待同意' : '待接受'
-  if (m.status === 'active') return waitingOn(m).includes(me) ? '輪到你' : '等待對方'
-  if (m.status === 'void') return '逾期作廢'
-  if (m.status === 'cancelled') return '已取消'
-  if (m.kind === 'coop') {
-    if (m.games[0] === 'klondike') {
-      const coop = m.rounds?.r0?.klondike?.coop
-      if (coop?.status === 'cleared') return `合作通關 · ${formatKlondikeTime(coop.elapsedMs)}`
-      return `合作收牌 ${coop ? coop.foundations : 0}/52`
-    }
-    return `合作 ${m.score} 分`
-  }
-  if (m.winner === 'draw') return '和局'
-  return `${m.winner === me ? '你' : names[m.winner!] ?? '對方'}勝${m.endReason === 'forfeit' ? '（斷線判負）' : ''}`
-}
-
-export function MatchRow({ m, me, household, onOpen }: { m: Match; me: string; household: Household; onOpen: () => void }) {
-  const mine = waitingOn(m).includes(me)
-  const diff = matchDifficulty(m)
-  return (
-    <button className={`match-row tap ${mine ? 'mine' : ''}`} onClick={onOpen}>
-      <GameArt game={m.games[0]} size={44} />
-      <span className="match-row-text">
-        <span className="match-row-head">
-          <b>{matchTitle(m)}</b>
-          <span className={`diff-badge diff-${diff}`}>{DIFFICULTY_LABEL[diff]}</span>
-        </span>
-        <small>
-          {m.mode === 'live' ? '即時' : '非同步'} · {formatLabel(m)}
-          {m.stakeResult ? ` · 彩頭：${m.stakeResult}` : ''}
-        </small>
-      </span>
-      <span className={`pill ${mine ? 'me' : 'partner'}`}>{statusLabel(m, me, household.memberNames)}</span>
-    </button>
-  )
-}
-
-/** 聊天室邀請卡／結果卡：清楚標示賽制與共用難度。 */
-export function MatchCard({ id, matches, me, household, onOpen }: { id: string; matches: Match[] | null; me: string; household: Household; onOpen: () => void }) {
-  const m = matches?.find((x) => x.id === id)
-  if (!m) return <div className="mention gone">{matches === null ? '載入中…' : '對局已刪除'}</div>
-  const ended = m.status !== 'pending' && m.status !== 'active'
-  const diff = matchDifficulty(m)
-  return (
-    <button className="mention match-card" onClick={(e) => { e.stopPropagation(); onOpen() }}>
-      <GameArt game={m.games[0]} size={46} />
-      <span>
-        <b>{ended ? '🎮 對局結果' : '🎮 挑戰邀請'}：{matchTitle(m)}</b>
-        <small>
-          {`${formatLabel(m)} · ${DIFFICULTY_LABEL[diff]} · `}
-          {statusLabel(m, me, household.memberNames)}
-          {m.stakeResult ? ` · 彩頭：${m.stakeResult}` : m.status === 'pending' && m.stake.kind !== 'none' ? ' · 有彩頭' : ''}
-        </small>
-      </span>
-    </button>
-  )
-}
-
 function NewMatchSheet({ preset, hid, me, partner, onClose, onCreated }: {
   preset: RematchPreset; hid: string; me: string; partner: string; onClose: () => void; onCreated: (id: string) => void
 }) {
+  useEscape(onClose)
   const [choice, setChoice] = useState<GameChoice | 'draw'>(preset.choice)
   const [klondikeKind, setKlondikeKind] = useState<'versus' | 'coop'>(preset.klondikeKind ?? 'versus')
   const isKlondike = choice === 'klondike'
@@ -280,7 +228,7 @@ function NewMatchSheet({ preset, hid, me, partner, onClose, onCreated }: {
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet new-match-sheet" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet new-match-sheet" role="dialog" aria-modal="true" aria-label="開局設定" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-handle" />
         <h2>開局設定</h2>
         <div className="chips">
@@ -374,7 +322,7 @@ function StakeEditor({ stake, onChange }: { stake: Stake; onChange: (s: Stake) =
         <button className={stake.kind === 'wheel' ? 'on' : ''} onClick={() => onChange({ kind: 'wheel', options: WHEEL_DEFAULT })}>轉盤</button>
       </div>
       {stake.kind === 'text' && (
-        <input className="field" placeholder="輸家待辦內容，例如：洗碗" maxLength={60} value={stake.text}
+        <input className="field" placeholder="輸家任務內容，例如：洗碗" maxLength={60} value={stake.text}
           onChange={(e) => onChange({ kind: 'text', text: e.target.value })} />
       )}
       {stake.kind === 'wheel' && (
@@ -390,7 +338,7 @@ function StakeEditor({ stake, onChange }: { stake: Stake; onChange: (s: Stake) =
             </div>
           ))}
           {stake.options.length < 8 && <button className="link" onClick={() => onChange({ kind: 'wheel', options: [...stake.options, ''] })}>＋ 新增選項</button>}
-          <p className="muted small">完場時抽出結果並自動派發至輸家待辦。</p>
+          <p className="muted small">完場時抽出結果並自動派發至輸家任務。</p>
         </div>
       )}
     </div>
@@ -450,13 +398,16 @@ function MatchView({ m, me, household, gallery, galleryOpen, onOpenGallery, onCl
     return () => clearInterval(t)
   }, [live, hid, m.id, me])
 
+  // 雙方均進入過即時對戰頁（互有心跳）後才計算 60 秒斷線判負，避免發起人未收到通知被誤判負。
   const myBeat = m.hb?.[me]?.toMillis?.() ?? 0
-  const oppBeat = m.hb?.[opp]?.toMillis?.() ?? (m.rounds.r0?.moveAt ?? 0)
+  const oppBeat = m.hb?.[opp]?.toMillis?.() ?? 0
   useEffect(() => {
-    if (live && myBeat && myBeat - oppBeat > 60_000) {
+    if (live && myBeat > 0 && oppBeat > 0 && myBeat - oppBeat > 60_000) {
       run((x) => {
         const hb = (x as LiveMatch).hb
-        return forfeit(x, me, hb?.[me]?.toMillis() ?? 0, hb?.[opp]?.toMillis() ?? oppBeat, Date.now())
+        const o = hb?.[opp]?.toMillis() ?? 0
+        if (!o) return null
+        return forfeit(x, me, hb?.[me]?.toMillis() ?? 0, o, Date.now())
       })
     }
   }, [live, myBeat, oppBeat]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -552,13 +503,13 @@ function MatchView({ m, me, household, gallery, galleryOpen, onOpenGallery, onCl
           <div className="result-crown" aria-hidden="true">
             {m.status === 'done' && (m.kind === 'coop' || m.winner === me) ? '🏆' : m.winner === 'draw' ? '🤝' : '🐾'}
           </div>
-          <p className="result-big">{statusLabel(m, me, names)}</p>
+          <p className="result-big">{matchStatusLabel(m, me, names)}</p>
           <MatchHighlights m={m} me={me} names={names} />
           {m.kind === 'coop' && m.games[0] === 'draw' && m.status === 'done' && (
             <DrawMatchSummary m={m} me={me} hid={hid} names={names} gallery={gallery} onOpenGallery={onOpenGallery} />
           )}
           {m.stakeResult && m.stake.kind === 'wheel' && <Wheel options={m.stake.options} result={m.stakeResult} />}
-          {m.stakeResult && <p className="result-stake">彩頭：<b>{m.stakeResult}</b> → 已加入 {names[other(m, m.winner!)] ?? '輸家'} 待辦</p>}
+          {m.stakeResult && <p className="result-stake">彩頭：<b>{m.stakeResult}</b> → 已加入 {names[other(m, m.winner!)] ?? '輸家'} 任務</p>}
           {m.endReason === 'forfeit' && <p className="muted small">斷線判負：計入戰績，不派彩頭。</p>}
           {(m.status === 'void' || m.winner === 'draw') && <p className="muted small">平手或作廢，不派彩頭。</p>}
           <div className="sheet-actions">
@@ -863,6 +814,8 @@ function Stats({ matches, me, household, onOpen }: { matches: Match[]; me: strin
   const history = matches
     .filter((m) => m.status !== 'pending' && m.status !== 'active')
     .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
+  const [shown, setShown] = useState(HISTORY_PAGE)
+  const visibleHistory = history.slice(0, shown)
 
   return (
     <section className="game-section">
@@ -909,8 +862,15 @@ function Stats({ matches, me, household, onOpen }: { matches: Match[]; me: strin
           ))}
         </tbody>
       </table>
-      {history.length > 0 && <h3>對局紀錄</h3>}
-      {history.map((m) => <MatchRow key={m.id} m={m} me={me} household={household} onOpen={() => onOpen(m.id)} />)}
+      {history.length > 0 && <h3>對局紀錄（{history.length}）</h3>}
+      {visibleHistory.map((m) => <MatchRow key={m.id} m={m} me={me} household={household} onOpen={() => onOpen(m.id)} />)}
+      {history.length > visibleHistory.length && (
+        <div className="center-more">
+          <button type="button" className="btn ghost" onClick={() => setShown((n) => n + HISTORY_PAGE)}>
+            顯示更多紀錄（尚餘 {history.length - visibleHistory.length} 場）
+          </button>
+        </div>
+      )}
     </section>
   )
 }
@@ -919,11 +879,17 @@ function WordBank({ hid, me }: { hid: string; me: string }) {
   const words = useGameWords(hid)
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
+  const [confirmId, setConfirmId] = useState<string | null>(null)
   const add = () => {
     const w = text.trim()
     if (!w || w.length > 6) return
-    fire(addWord(hid, me, w))
+    fire(addWord(hid, me, w), '未能新增詞彙。')
     setText('')
+  }
+  const remove = (id: string) => {
+    if (confirmId !== id) return setConfirmId(id)
+    setConfirmId(null)
+    fire(deleteWord(hid, id), '未能刪除詞彙。')
   }
   return (
     <section className="game-section">
@@ -937,7 +903,18 @@ function WordBank({ hid, me }: { hid: string; me: string }) {
             <input className="field" placeholder="新詞（最多 6 字）" maxLength={6} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
             <button className="btn primary" onClick={add}>新增</button>
           </div>
-          <div className="chips">{words.map((w) => <button key={w.id} className="chip" onClick={() => fire(deleteWord(hid, w.id))} aria-label={`刪除 ${w.word}`}>{w.word} ✕</button>)}</div>
+          <div className="chips">
+            {words.map((w) => (
+              <button
+                key={w.id}
+                className={`chip${confirmId === w.id ? ' on' : ''}`}
+                onClick={() => remove(w.id)}
+                aria-label={`刪除 ${w.word}`}
+              >
+                {confirmId === w.id ? `確定刪「${w.word}」？` : `${w.word} ✕`}
+              </button>
+            ))}
+          </div>
           <p className="muted small">另有內置 {BUILTIN_WORDS.length} 個詞彙。</p>
         </>
       )}

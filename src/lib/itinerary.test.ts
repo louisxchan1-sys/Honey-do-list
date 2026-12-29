@@ -46,4 +46,8 @@ test('navUrl：冇點、一個點、多個點', () => {
   assert.equal(u.get('destination_place_id'), 'Pd')
   assert.equal(u.get('waypoints'), '3,4|5,6')
   assert.equal(u.get('waypoint_place_ids'), 'Pb|Pc')
+
+  const manual = new URL(navUrl([{ id: 'm1', placeId: '', name: '淺草寺', lat: 0, lng: 0, cachedAt: 0 }])!).searchParams
+  assert.equal(manual.get('destination'), '淺草寺')
+  assert.equal(manual.get('destination_place_id'), null)
 })

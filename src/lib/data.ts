@@ -6,17 +6,20 @@ import {
   arrayUnion,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
   writeBatch,
 } from 'firebase/firestore'
 import { auth, db } from './firebase'
+import { listenWithRetry } from './listen'
 import { nextDue } from './repeat'
 import { todayISO } from './dates'
 import {
@@ -45,50 +48,40 @@ export function useHouseholdId(uid: string | undefined) {
   const [id, setId] = useState<string | null | undefined>(undefined)
   useEffect(() => {
     if (!db || !uid) return
-    return onSnapshot(doc(db, 'users', uid), (snap) => {
-      setId((snap.data()?.householdId as string | undefined) ?? null)
-    })
+    return listenWithRetry((onError) =>
+      onSnapshot(
+        doc(db!, 'users', uid),
+        (snap) => setId((snap.data()?.householdId as string | undefined) ?? null),
+        onError,
+      ),
+    )
   }, [uid])
   return id
 }
 
-/**
- * Subscribe with automatic retry. Right after creating or joining a household the
- * local cache runs ahead of the server, so the first listen can be refused by the
- * security rules; an errored listener is dead, so we start a fresh one.
- */
-function listenWithRetry(start: (onError: (e: Error) => void) => () => void) {
-  let unsub: (() => void) | null = null
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let delay = 500
-  const run = () => {
-    unsub = start((e) => {
-      console.warn('listener error, retrying', e.message)
-      unsub?.()
-      timer = setTimeout(run, delay)
-      delay = Math.min(delay * 2, 10000)
-    })
-  }
-  run()
-  return () => {
-    clearTimeout(timer)
-    unsub?.()
-  }
-}
-
+/** undefined = 載入中；null = 找不到或無權讀取（避免永久停在 Splash）。 */
 export function useHousehold(id: string | null | undefined) {
-  const [household, setHousehold] = useState<Household | null>(null)
+  const [state, setState] = useState<{ id: string; value: Household | null } | null>(null)
   useEffect(() => {
     if (!db || !id) return
+    let failures = 0
     return listenWithRetry((onError) =>
       onSnapshot(
         doc(db!, 'households', id),
-        (snap) => setHousehold(snap.exists() ? ({ id: snap.id, ...snap.data() } as Household) : null),
-        onError,
+        (snap) => {
+          failures = 0
+          setState({ id, value: snap.exists() ? ({ id: snap.id, ...snap.data() } as Household) : null })
+        },
+        (e) => {
+          failures += 1
+          if (failures >= 3) setState({ id, value: null })
+          onError(e)
+        },
       ),
     )
   }, [id])
-  return household
+  if (!id) return undefined
+  return state?.id === id ? state.value : undefined
 }
 
 export function useTasks(householdId: string | null | undefined) {
@@ -129,52 +122,73 @@ const petRef = (hid: string) => doc(db!, 'households', hid, 'pet', 'state')
 
 export async function setPetOutfit(hid: string, outfit: Outfit) {
   if (!db) return
-  const snap = await getDoc(petRef(hid))
-  await (snap.exists() ? updateDoc(petRef(hid), { outfit }) : setDoc(petRef(hid), { ...newPet(Date.now()), outfit }))
+  await runTransaction(db, async (tx) => {
+    const ref = petRef(hid)
+    const snap = await tx.get(ref)
+    if (snap.exists()) tx.update(ref, { outfit })
+    else tx.set(ref, { ...newPet(Date.now()), outfit })
+  })
 }
 
 export async function setPetId(hid: string, petId: PetId) {
   if (!db) return
-  const snap = await getDoc(petRef(hid))
-  await (snap.exists() ? updateDoc(petRef(hid), { petId }) : setDoc(petRef(hid), { ...newPet(Date.now()), petId }))
+  await runTransaction(db, async (tx) => {
+    const ref = petRef(hid)
+    const snap = await tx.get(ref)
+    if (snap.exists()) tx.update(ref, { petId })
+    else tx.set(ref, { ...newPet(Date.now()), petId })
+  })
 }
 
 export async function setPetName(hid: string, rawName: string) {
   if (!db) return
   const name = normalizePetName(rawName)
-  const snap = await getDoc(petRef(hid))
-  await (snap.exists() ? updateDoc(petRef(hid), { name }) : setDoc(petRef(hid), { ...newPet(Date.now()), name }))
+  await runTransaction(db, async (tx) => {
+    const ref = petRef(hid)
+    const snap = await tx.get(ref)
+    if (snap.exists()) tx.update(ref, { name })
+    else tx.set(ref, { ...newPet(Date.now()), name })
+  })
 }
 
+export type PetCareOutcome = 'ok' | 'cooldown' | 'error'
+
 /**
- * 餵食／互動入口（支援任務、購物、記帳、小遊戲、免費餵小食與摸摸頭）。
- * 讀寫失敗靜默攔截，絕不阻塞主流程；小食與摸摸頭於冷卻期內安全忽略不寫入。
+ * 原子化餵食／互動入口（runTransaction 防止雙人同時操作互相覆蓋）。
+ * 支援區分成功、冷卻中與寫入失敗。
  */
-export async function feedPet(hid: string, source: FeedSource = 'task'): Promise<boolean> {
-  if (!db) return false
+export async function carePet(hid: string, source: FeedSource = 'task'): Promise<PetCareOutcome> {
+  if (!db) return 'error'
   try {
-    const snap = await getDoc(petRef(hid))
-    const now = Date.now()
-    const current = snap.exists() ? (snap.data() as PetDoc) : newPet(now)
-    const next =
-      source === 'snack' ? tryFeedSnack(current, now)
-      : source === 'pat' ? tryPatPet(current, now)
-      : feed(current, now, source)
-    if (!next) return false
-    await setDoc(petRef(hid), next)
-    return true
+    return await runTransaction(db, async (tx) => {
+      const ref = petRef(hid)
+      const snap = await tx.get(ref)
+      const now = Date.now()
+      const current = snap.exists() ? (snap.data() as PetDoc) : newPet(now)
+      const next =
+        source === 'snack' ? tryFeedSnack(current, now)
+        : source === 'pat' ? tryPatPet(current, now)
+        : feed(current, now, source)
+      if (!next) return 'cooldown'
+      tx.set(ref, next)
+      return 'ok'
+    })
   } catch (e) {
     console.warn('pet feed failed', e)
-    return false
+    return 'error'
   }
 }
 
-export function feedSnack(hid: string): Promise<boolean> {
-  return feedPet(hid, 'snack')
+export async function feedPet(hid: string, source: FeedSource = 'task'): Promise<boolean> {
+  return (await carePet(hid, source)) === 'ok'
 }
 
-export function patPet(hid: string): Promise<boolean> {
-  return feedPet(hid, 'pat')
+export function feedSnack(hid: string): Promise<PetCareOutcome> {
+  return carePet(hid, 'snack')
+}
+
+export function patPet(hid: string): Promise<PetCareOutcome> {
+  return carePet(hid, 'pat')
 }
 
 /* ---------- Household ---------- */
@@ -185,8 +199,17 @@ function newInviteCode() {
 
 export async function createHousehold(user: User) {
   if (!db) throw new Error('Firebase 未設定')
+  let code = ''
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidate = newInviteCode()
+    const existing = await getDoc(doc(db, 'invites', candidate))
+    if (!existing.exists()) {
+      code = candidate
+      break
+    }
+  }
+  if (!code) throw new Error('邀請碼產生失敗，請再試一次。')
   const ref = doc(collection(db, 'households'))
-  const code = newInviteCode()
   const batch = writeBatch(db)
   batch.set(ref, {
     members: [user.uid],
@@ -197,6 +220,25 @@ export async function createHousehold(user: User) {
   batch.set(doc(db, 'invites', code), { householdId: ref.id, createdBy: user.uid })
   batch.set(doc(db, 'users', user.uid), { householdId: ref.id, joinCode: code }, { merge: true })
   await batch.commit()
+}
+
+/** 只有一位成員（未有伴侶加入）時，允許離開並刪除這個空家，回到 Onboarding。 */
+export async function leaveEmptyHousehold(uid: string, household: Household) {
+  if (!db) throw new Error('Firebase 未設定')
+  if (household.members.length !== 1 || household.members[0] !== uid) {
+    throw new Error('已有伴侶加入的家未能刪除。')
+  }
+  const batch = writeBatch(db)
+  batch.delete(doc(db, 'invites', household.inviteCode))
+  batch.delete(doc(db, 'households', household.id))
+  batch.set(doc(db, 'users', uid), { householdId: deleteField(), joinCode: deleteField() }, { merge: true })
+  await batch.commit()
+}
+
+/** 若帳號指向的家已不存在，解除綁定回到 Onboarding。 */
+export async function clearHouseholdLink(uid: string) {
+  if (!db) return
+  await setDoc(doc(db, 'users', uid), { householdId: deleteField(), joinCode: deleteField() }, { merge: true })
 }
 
 export async function joinHousehold(user: User, code: string) {

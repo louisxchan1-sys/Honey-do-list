@@ -186,9 +186,12 @@ export function PinballGame({ hid, m, r, me, difficulty, names, onFinish }: Prop
     return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku) }
   }, [hid, m.id, me, m.round]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 主 60fps 物理與繪圖循環
+  const pausedRef = useRef(shell.showTutorial)
+  useEffect(() => { pausedRef.current = shell.showTutorial }, [shell.showTutorial])
+
+  // 主 60fps 物理與繪圖循環（打開 ? 教學時僅暫停推進，不重建球台或歸零比數）
   useEffect(() => {
-    if (!introDone || shell.showTutorial || r.winner) return
+    if (!introDone || r.winner) return
     const state = createPinballState(m.seed + m.round * 31, difficulty)
     stateRef.current = state
     particlesRef.current = []
@@ -420,6 +423,12 @@ export function PinballGame({ hid, m, r, me, difficulty, names, onFinish }: Prop
     }
 
     const loop = (ts: number) => {
+      if (pausedRef.current) {
+        lastTs = ts
+        draw()
+        raf = requestAnimationFrame(loop)
+        return
+      }
       const dt = Math.min(0.05, (ts - lastTs) / 1000)
       lastTs = ts
       acc += dt
@@ -496,7 +505,7 @@ export function PinballGame({ hid, m, r, me, difficulty, names, onFinish }: Prop
 
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [introDone, shell.showTutorial, r.winner, m.seed, m.round, difficulty, isHost, isGuest, hid, m.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [introDone, r.winner, m.seed, m.round, difficulty, isHost, isGuest, hid, m.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 畫布觸控左／右半屏亦直接控制左右擋板
   const onCanvasPointer = (down: boolean) => (e: React.PointerEvent<HTMLCanvasElement>) => {
