@@ -186,6 +186,12 @@ export function KlondikeGame({
   const [busyCoop, setBusyCoop] = useState(false)
   const tableRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragState | null>(null)
+  const dragCleanupRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => () => {
+    dragCleanupRef.current?.()
+    dragCleanupRef.current = null
+  }, [])
 
   const showToast = (msg: string) => {
     setToast(msg)
@@ -267,6 +273,12 @@ export function KlondikeGame({
 
     syncQueueRef.current = syncQueueRef.current
       .then(() => onVersusMove(mv))
+      .then((resMove) => {
+        if (!resMove) showToast('同步未完成，已還原最新牌面')
+      })
+      .catch(() => {
+        showToast('網絡異常，已還原最新牌面')
+      })
       .finally(() => {
         pendingCountRef.current = Math.max(0, pendingCountRef.current - 1)
         if (pendingCountRef.current === 0) {
@@ -389,7 +401,10 @@ export function KlondikeGame({
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onCancel)
+      if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null
     }
+    dragCleanupRef.current?.()
+    dragCleanupRef.current = cleanup
 
     const onUp = (ev: PointerEvent) => {
       cleanup()
@@ -505,6 +520,7 @@ export function KlondikeGame({
         muted={shell.muted}
         onToggleMute={shell.toggleMute}
         difficulty={difficulty}
+        compactTheme
       />
 
       {shell.showTutorial && <TutorialModal game="klondike" difficulty={difficulty} onClose={shell.closeTutorial} />}

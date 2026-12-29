@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { CATEGORIES, amountInput, parseAmount, type Category, type Expense, type ExpenseInput } from '../lib/expenses'
 import { todayISO } from '../lib/dates'
+import { useEscape } from '../lib/useEscape'
 
 interface Props {
   expense: Expense | null // null = 新支出
@@ -16,6 +17,8 @@ export function ExpenseSheet({ expense, onSave, onDelete, onClose }: Props) {
   const [date, setDate] = useState(expense?.date ?? todayISO())
   const [confirming, setConfirming] = useState(false)
 
+  useEscape(onClose)
+
   const cents = parseAmount(amount)
   const amountBad = amount.trim() !== '' && cents === null
   const canSave = cents !== null && /^\d{4}-\d{2}-\d{2}$/.test(date)
@@ -28,7 +31,7 @@ export function ExpenseSheet({ expense, onSave, onDelete, onClose }: Props) {
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+      <form className="sheet" role="dialog" aria-modal="true" aria-label={expense ? '修改支出' : '新增支出'} onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="sheet-handle" />
         <h2>{expense ? '修改支出' : '新增支出'}</h2>
 

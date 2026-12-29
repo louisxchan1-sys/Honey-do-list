@@ -58,17 +58,23 @@ export function clearPlan(items: ShopItem[]) {
   return { clear: bought.map((i) => i.id), remove: [...dupes, ...overflow].map((i) => i.id) }
 }
 
-/** 收集 item，靜咗 `wait` 毫秒先一次過 flush（每加一項就重新計時）。 */
+/** 收集 item，靜咗 `wait` 毫秒先一次過 flush（每加一項就重新計時）；附 flushNow 供離頁即時送出。 */
 export function debounceBatch<T>(wait: number, flush: (items: T[]) => void) {
   let pending: T[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
-  return (item: T) => {
+  const runFlush = () => {
+    clearTimeout(timer)
+    timer = undefined
+    if (!pending.length) return
+    const batch = pending
+    pending = []
+    flush(batch)
+  }
+  const add = ((item: T) => {
     pending.push(item)
     clearTimeout(timer)
-    timer = setTimeout(() => {
-      const batch = pending
-      pending = []
-      flush(batch)
-    }, wait)
-  }
+    timer = setTimeout(runFlush, wait)
+  }) as ((item: T) => void) & { flushNow: () => void }
+  add.flushNow = runFlush
+  return add
 }

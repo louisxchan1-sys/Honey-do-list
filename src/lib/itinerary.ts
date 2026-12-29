@@ -25,7 +25,7 @@ export function reorder<T extends { id: string }>(list: T[], activeId: string, o
 
 export const isStale = (cachedAt: number, now = Date.now()) => !(now - cachedAt < STALE_MS)
 
-const ll = (s: Stop) => `${s.lat},${s.lng}`
+const loc = (s: Stop) => (s.placeId ? `${s.lat},${s.lng}` : s.name)
 
 /** 「開 Google Maps 導航」連結：第一個點係起點，最後一個係終點，中間係途經點。冇點就 null。 */
 export function navUrl(stops: Stop[]): string | null {
@@ -33,15 +33,15 @@ export function navUrl(stops: Stop[]): string | null {
   const last = stops[stops.length - 1]
   const p = new URLSearchParams({ api: '1' })
   if (stops.length > 1) {
-    p.set('origin', ll(stops[0]))
-    p.set('origin_place_id', stops[0].placeId)
+    p.set('origin', loc(stops[0]))
+    if (stops[0].placeId) p.set('origin_place_id', stops[0].placeId)
   }
-  p.set('destination', ll(last))
-  p.set('destination_place_id', last.placeId)
+  p.set('destination', loc(last))
+  if (last.placeId) p.set('destination_place_id', last.placeId)
   const mid = stops.slice(1, -1)
   if (mid.length) {
-    p.set('waypoints', mid.map(ll).join('|'))
-    p.set('waypoint_place_ids', mid.map((s) => s.placeId).join('|'))
+    p.set('waypoints', mid.map(loc).join('|'))
+    if (mid.every((s) => s.placeId)) p.set('waypoint_place_ids', mid.map((s) => s.placeId).join('|'))
   }
   return `https://www.google.com/maps/dir/?${p}`
 }

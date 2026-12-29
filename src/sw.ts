@@ -7,10 +7,16 @@ import { NavigationRoute, registerRoute } from 'workbox-routing'
 
 declare const self: ServiceWorkerGlobalScope
 
-self.skipWaiting()
 clientsClaim()
 cleanupOutdatedCaches()
 precacheAndRoute(self.__WB_MANIFEST)
+
+// 由前端更新橫幅主動觸發切換，避免中斷正在填寫的表單或小遊戲對局。
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') {
+    void self.skipWaiting()
+  }
+})
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL('index.html'), {
     denylist: [/^\/__\//, /^\/api\//], // Firebase auth handler and Vercel API stay on the network
@@ -53,8 +59,8 @@ self.addEventListener('notificationclick', (event) => {
       const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       const open = wins.find((w) => new URL(w.url).origin === self.location.origin)
       if (open) {
-        const page = new URL(url, self.location.origin).searchParams.get('page')
-        if (page) open.postMessage({ type: 'open-page', page })
+        const page = new URL(url, self.location.origin).searchParams.get('page') ?? 'tasks'
+        open.postMessage({ type: 'open-page', page })
         return open.focus()
       }
       return self.clients.openWindow(url)

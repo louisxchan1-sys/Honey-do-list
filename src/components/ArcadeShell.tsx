@@ -5,9 +5,10 @@ import { GAME_THEMES, GAME_TUTORIALS, type RefinedGameId } from '../lib/arcadePr
 import { DIFFICULTY_LABEL, GAMES, formatLabel, matchDifficulty, type Difficulty, type Match } from '../lib/games'
 import { formatKlondikeTime } from '../lib/klondike'
 import { sfx } from '../lib/sfx'
+import { useEscape } from '../lib/useEscape'
 import { GameArt } from './GameArt'
 
-/** 局內精簡工具列：全開放免費外觀主題切換 + 教學按鈕（?）+ 靜音開關。 */
+/** 局內精簡工具列：全開放免費外觀主題切換（compactTheme 可收合為單一調色盤按鈕）+ 教學（?）+ 靜音。 */
 export function GameToolbar({
   game,
   theme,
@@ -15,6 +16,7 @@ export function GameToolbar({
   onHelp,
   muted,
   onToggleMute,
+  compactTheme = false,
 }: {
   game: RefinedGameId
   theme: string
@@ -23,8 +25,56 @@ export function GameToolbar({
   muted: boolean
   onToggleMute: () => void
   difficulty: Difficulty
+  compactTheme?: boolean
 }) {
   const themes = GAME_THEMES[game]
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const active = themes.find((t) => t.id === theme) ?? themes[0]
+
+  useEscape(() => setPaletteOpen(false), paletteOpen)
+
+  if (compactTheme) {
+    return (
+      <div className="arcade-toolbar compact">
+        <div className="theme-compact-wrap">
+          <button
+            type="button"
+            className="theme-pill on tap"
+            aria-expanded={paletteOpen}
+            aria-label="切換外觀主題"
+            onClick={() => { sfx('tap'); setPaletteOpen((v) => !v) }}
+          >
+            <span className="theme-dot" style={{ background: `linear-gradient(135deg, ${active.swatch[0]}, ${active.swatch[1]})` }} />
+            <span>{active.name} ▾</span>
+          </button>
+          {paletteOpen && (
+            <div className="theme-popover" role="radiogroup" aria-label="外觀主題清單">
+              {themes.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === t.id}
+                  className={`theme-pill tap ${theme === t.id ? 'on' : ''}`}
+                  onClick={() => { onTheme(t.id); setPaletteOpen(false) }}
+                >
+                  <span className="theme-dot" style={{ background: `linear-gradient(135deg, ${t.swatch[0]}, ${t.swatch[1]})` }} />
+                  <span>{t.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="toolbar-actions">
+          <button type="button" className="tool-circle tap" onClick={onHelp} aria-label="玩法教學">?</button>
+          <button type="button" className="tool-circle tap" onClick={onToggleMute} aria-label={muted ? '開啟音效' : '靜音'}>
+            {muted ? '🔇' : '🔊'}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="arcade-toolbar">
       <div className="theme-pills" role="radiogroup" aria-label="切換外觀主題">
@@ -52,7 +102,7 @@ export function GameToolbar({
   )
 }
 
-/** 首次自動顯示、可一鍵跳過的互動／圖解短教學。 */
+/** 首次自動顯示的圖解短教學（按 Escape 或主按鈕關閉）。 */
 export function TutorialModal({
   game,
   difficulty,
@@ -63,6 +113,7 @@ export function TutorialModal({
   onClose: () => void
 }) {
   const steps = GAME_TUTORIALS[game]
+  useEscape(onClose)
   return createPortal(
     <div className="sheet-backdrop tut-backdrop" onClick={onClose}>
       <div className="sheet tut-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={`${GAMES[game].name}教學`}>
@@ -74,7 +125,6 @@ export function TutorialModal({
               <h2>{GAMES[game].name}</h2>
               <span className={`diff-badge diff-${difficulty}`}>{DIFFICULTY_LABEL[difficulty]}難度</span>
             </div>
-            <button type="button" className="link tap tut-skip" onClick={onClose}>跳過教學</button>
           </div>
         </div>
         <div className="sheet-scroll-body">

@@ -1,6 +1,6 @@
 import { adminAuth, adminDb, dueLabel, pushToUser, type PushMessage } from './_lib/admin.js'
 
-type Kind = 'created' | 'assigned' | 'completed' | 'chat' | 'shopping' | 'test'
+type Kind = 'created' | 'assigned' | 'completed' | 'chat' | 'shopping' | 'game' | 'test'
 
 /** The partner counts as 「喺聊天室」 if their app said so within this long. */
 const ACTIVE_MS = 45_000
@@ -20,20 +20,23 @@ export async function POST(request: Request) {
     return Response.json({ error: 'bad token' }, { status: 401 })
   }
 
-  const { householdId, taskId, messageId, itemIds, kind } = (await request.json().catch(() => ({}))) as {
+  const { householdId, taskId, messageId, matchId, event, itemIds, kind } = (await request.json().catch(() => ({}))) as {
     householdId?: string
     taskId?: string
     messageId?: string
+    matchId?: string
+    event?: 'invite' | 'accepted'
     itemIds?: unknown
     kind?: Kind
   }
 
   if (kind === 'test') {
-    const sent = await pushToUser(uid, { title: 'Honey-do 通知已開啟 🔔', body: '之後有新家務或對方完成，會喺度通知你。', tag: 'test' })
+    const sent = await pushToUser(uid, { title: 'Honey-do 通知已開啟 🔔', body: '之後有新任務、聊天訊息或小遊戲邀請，都會在此通知你。', tag: 'test', url: '/?page=tasks' })
     return Response.json({ sent })
   }
   if (kind === 'chat') return notifyChat(uid, householdId, messageId)
   if (kind === 'shopping') return notifyShopping(uid, householdId, itemIds)
+  if (kind === 'game') return notifyGame(uid, householdId, matchId, event)
   if (!householdId || !taskId || (kind !== 'created' && kind !== 'assigned' && kind !== 'completed')) {
     return Response.json({ error: 'bad request' }, { status: 400 })
   }
@@ -77,9 +80,32 @@ async function notifyChat(uid: string, householdId?: string, messageId?: string)
     const task = (await db.doc(`households/${householdId}/tasks/${msg.taskId}`).get()).data()
     const quote = task ? `📋 ${task.title}` : '📋 任務'
     body = body ? `${quote}｜${body}` : quote
+  } else if (msg.matchId && !body) {
+    body = '🎮 傳送了一張小遊戲對局卡'
   }
   if (body.length > 140) body = body.slice(0, 139) + '…'
   const sent = await pushToUser(partner, { title: `💬 ${actor}`, body, tag: `chat-${householdId}`, url: '/?page=chat' })
+  return Response.json({ sent })
+}
+
+/** 小遊戲邀請或開局通知，避免即時對戰因未收到通知而逾時。 */
+async function notifyGame(uid: string, householdId?: string, matchId?: string, event?: 'invite' | 'accepted') {
+  if (!householdId || !matchId || (event !== 'invite' && event !== 'accepted')) {
+    return Response.json({ error: 'bad request' }, { status: 400 })
+  }
+  const db = adminDb()
+  const household = (await db.doc(`households/${householdId}`).get()).data()
+  const members = (household?.members as string[] | undefined) ?? []
+  if (!members.includes(uid)) return Response.json({ error: 'not a member' }, { status: 403 })
+  const partner = members.find((m) => m !== uid)
+  if (!partner) return Response.json({ sent: 0 })
+
+  const match = (await db.doc(`households/${householdId}/matches/${matchId}`).get()).data()
+  if (!match) return Response.json({ sent: 0 })
+  const actor = (household?.memberNames?.[uid] as string | undefined) ?? '伴侶'
+  const title = event === 'invite' ? `🎮 ${actor} 邀請你玩小遊戲` : `🎮 ${actor} 已同意開局！`
+  const body = event === 'invite' ? '按此打開小遊戲大廳查看並接受挑戰。' : '快點進入牌局開始對戰吧！'
+  const sent = await pushToUser(partner, { title, body, tag: `game-${matchId}`, url: '/?page=games' })
   return Response.json({ sent })
 }
 
@@ -126,17 +152,18 @@ export function buildMessage(
   const due = !label ? '' : label === '已過期' ? '・已過期' : `・${label}到期`
   if (kind === 'created' && !task.done && task.createdBy === uid) {
     // Every new task is news to the partner, whoever it is for.
-    const who = task.assignee === partner ? '交咗俾你' : task.assignee === 'both' ? '新增咗一齊做嘅事' : '新增咗自己要做嘅事'
-    msg = { title: `📋 ${task.title}`, body: `${actor} ${who}${due}`, tag: `task-${taskId}` }
+    const who = task.assignee === partner ? '指派給你' : task.assignee === 'both' ? '新增了一齊做的任務' : '新增了個人任務'
+    msg = { title: `📋 ${task.title}`, body: `${actor} ${who}${due}`, tag: `task-${taskId}`, url: '/?page=tasks' }
   } else if (kind === 'assigned' && !task.done && (task.assignee === partner || task.assignee === 'both')) {
     msg = {
       title: `📋 ${task.title}`,
-      body: task.assignee === 'both' ? `${actor} 改咗做一齊做${due}` : `${actor} 交咗俾你${due}`,
+      body: task.assignee === 'both' ? `${actor} 改為一齊做${due}` : `${actor} 改派給你${due}`,
       tag: `task-${taskId}`,
+      url: '/?page=tasks',
     }
   } else if (kind === 'completed' && task.done && task.doneBy === uid) {
-    msg = { title: `✅ ${actor} 完成咗`, body: task.title, tag: `task-${taskId}` }
+    msg = { title: `✅ ${actor} 已完成任務`, body: task.title, tag: `task-${taskId}`, url: '/?page=tasks' }
   }
-  if (msg && task.urgent && kind !== 'completed') msg = { ...msg, title: `🚨 緊急任務：${task.title}！！！！！` }
+  if (msg && task.urgent && kind !== 'completed') msg = { ...msg, title: `🚨 緊急任務：${task.title}！` }
   return msg
 }

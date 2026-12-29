@@ -1,6 +1,4 @@
-export type Tab = 'tasks' | 'calendar' | 'chat' | 'expenses' | 'us'
-export const US_PAGES = ['albums', 'trips', 'shopping', 'datePlaces', 'pet', 'games'] as const
-export type Page = Tab | typeof US_PAGES[number]
+import type { Tab } from '../lib/pages'
 
 export function TabBar({ page, onChange, unread }: { page: Tab; onChange: (p: Tab) => void; unread: number }) {
   return (

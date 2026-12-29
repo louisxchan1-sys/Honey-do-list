@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { shrinkPhoto } from '../lib/together'
 import { ALBUM_COLORS, isGooglePhotosUrl, type Album, type AlbumInput } from '../lib/albums'
+import { useEscape } from '../lib/useEscape'
 
 const EMOJIS = ['📷', '❤️', '✈️', '🎂', '🍰', '🏖️', '🎄', '🐾', '🐶', '🐱', '🌸', '🍜']
 
@@ -22,6 +23,8 @@ export function AlbumSheet({ album, isPet, defaultName, onSave, onDelete, onClos
   const [busy, setBusy] = useState(false)
   const [photoError, setPhotoError] = useState('')
   const [confirming, setConfirming] = useState(false)
+
+  useEscape(onClose)
 
   async function pick(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
@@ -58,7 +61,7 @@ export function AlbumSheet({ album, isPet, defaultName, onSave, onDelete, onClos
 
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+      <form className="sheet" role="dialog" aria-modal="true" aria-label={album ? '修改相簿' : '新增相簿'} onClick={(e) => e.stopPropagation()} onSubmit={submit}>
         <div className="sheet-handle" />
         <h2>{album ? '修改相簿' : isPet ? `設定${defaultName}的相簿` : '新增相簿'}</h2>
 
@@ -81,7 +84,7 @@ export function AlbumSheet({ album, isPet, defaultName, onSave, onDelete, onClos
           </span>
           <div className="cover-actions">
             <label className="btn ghost cover-file">
-              {busy ? '處理中…' : cover ? '換封面相' : '揀封面相'}
+              {busy ? '處理中…' : cover ? '更換封面相' : '選擇封面相'}
               <input type="file" accept="image/*" hidden onChange={pick} disabled={busy} />
             </label>
             {cover && <button type="button" className="btn ghost" onClick={() => setCover(null)}>改用 emoji</button>}

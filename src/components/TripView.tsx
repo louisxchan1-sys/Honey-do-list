@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -6,12 +6,17 @@ import { dateLabel } from '../lib/calendar'
 import { todayISO } from '../lib/dates'
 import { isStale, navUrl, reorder, tripDates } from '../lib/itinerary'
 import { hasMapsKey, loadMaps, refreshStop, stopFrom, type GMaps } from '../lib/maps'
+import { fire, showToast } from '../lib/toast'
 import { setDayStops } from '../lib/trips'
+import { useEscape } from '../lib/useEscape'
 import type { Stop, Trip } from '../lib/types'
 
-const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
-
 interface Props { hid: string; trip: Trip; onBack: () => void; onEdit: () => void }
+
+function safeStopId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  return `stop_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`
+}
 
 export function TripView({ hid, trip, onBack, onEdit }: Props) {
   const dates = tripDates(trip.startDate, trip.endDate)
@@ -20,7 +25,7 @@ export function TripView({ hid, trip, onBack, onEdit }: Props) {
   const [adding, setAdding] = useState(false)
   const date = dates.includes(day) ? day : dates[0]
   const stops = trip.days[date] ?? []
-  const save = (next: Stop[]) => fire(setDayStops(hid, trip.id, date, next))
+  const save = (next: Stop[]) => fire(setDayStops(hid, trip.id, date, next), '未能儲存地點排序或修改。')
 
   useStaleRefresh(hid, trip)
 
@@ -32,18 +37,27 @@ export function TripView({ hid, trip, onBack, onEdit }: Props) {
     if (over && active.id !== over.id) save(reorder(stops, String(active.id), String(over.id)))
   }
 
+  function removeStop(target: Stop) {
+    const prev = stops
+    save(stops.filter((x) => x.id !== target.id))
+    showToast(`已移除「${target.name}」`, {
+      tone: 'info',
+      actionLabel: '復原',
+      onAction: () => save(prev),
+    })
+  }
+
+  const mappedStops = stops.filter((s) => Boolean(s.placeId) || s.lat !== 0 || s.lng !== 0)
   const url = navUrl(stops)
 
   return (
     <>
       <header className="topbar">
         <div className="title-row">
-          <button className="icon-btn" onClick={onBack} aria-label="返回">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-          </button>
+          <button className="link tap" onClick={onBack} aria-label="返回行程列表">‹ 行程</button>
           <h1>{trip.name}</h1>
         </div>
-        <button className="icon-btn" onClick={onEdit} aria-label="修改行程">
+        <button className="icon-btn tap" onClick={onEdit} aria-label="修改行程">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z" /></svg>
         </button>
       </header>
@@ -57,7 +71,7 @@ export function TripView({ hid, trip, onBack, onEdit }: Props) {
       </div>
 
       <main className="list">
-        {stops.length > 0 && hasMapsKey && <DayMap stops={stops} />}
+        {mappedStops.length > 0 && hasMapsKey && <DayMap stops={mappedStops} />}
 
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext items={stops.map((s) => s.id)} strategy={verticalListSortingStrategy}>
@@ -65,21 +79,23 @@ export function TripView({ hid, trip, onBack, onEdit }: Props) {
               {stops.map((s, i) => (
                 <StopRow key={s.id} stop={s} n={i + 1}
                   onTime={(time) => save(stops.map((x) => (x.id === s.id ? { ...x, time } : x)))}
-                  onDelete={() => save(stops.filter((x) => x.id !== s.id))} />
+                  onDelete={() => removeStop(s)} />
               ))}
             </ol>
           </SortableContext>
         </DndContext>
 
+        {stops.length === 0 && <p className="muted small center">這日尚未安排地點，按下方加入。</p>}
+
         <div className="sheet-actions">
-          <button className="btn ghost" onClick={() => setAdding(true)}>＋ 加地點</button>
-          {url && <a className="btn primary" href={url} target="_blank" rel="noreferrer">開 Google Maps 導航</a>}
+          <button className="btn ghost" onClick={() => setAdding(true)}>＋ 加入地點</button>
+          {url && <a className="btn primary" href={url} target="_blank" rel="noreferrer" aria-label="開啟 Google Maps 導航">地圖導航</a>}
         </div>
       </main>
 
       {adding && (
         <AddPlaceSheet onClose={() => setAdding(false)}
-          onAdd={(s) => { save([...stops, { id: crypto.randomUUID(), ...s }]); setAdding(false) }} />
+          onAdd={(s) => { save([...stops, { id: safeStopId(), ...s }]); setAdding(false) }} />
       )}
     </>
   )
@@ -104,7 +120,7 @@ function StopRow({ stop, n, onTime, onDelete }: { stop: Stop; n: number; onTime:
   )
 }
 
-/** 打開行程時，用 placeId 刷新超過 30 日嘅名同座標（Places 條款只准長存 placeId）。 */
+/** 打開行程時，用 placeId 刷新超過 30 日的名與座標（Places 條款只准長存 placeId）。 */
 function useStaleRefresh(hid: string, trip: Trip) {
   const latest = useRef(trip)
   useEffect(() => { latest.current = trip })
@@ -113,14 +129,12 @@ function useStaleRefresh(hid: string, trip: Trip) {
     let cancelled = false
     ;(async () => {
       for (const [date, list] of Object.entries(latest.current.days)) {
-        const stale = list.filter((s) => isStale(s.cachedAt))
+        const stale = list.filter((s) => Boolean(s.placeId) && isStale(s.cachedAt))
         if (!stale.length) continue
         const fresh = new Map<string, Stop>()
-        // 個別地點刷新失敗（例如 Google 已刪咗）就保留舊快取，下次再試。
         for (const s of stale) fresh.set(s.id, await refreshStop(s).catch(() => s))
         if (![...fresh.values()].some((f, i) => f !== stale[i])) continue
         if (cancelled) return
-        // 用最新嗰日（期間對方可能改過），只換返刷新咗嘅點。
         const now = latest.current.days[date] ?? []
         await setDayStops(hid, trip.id, date, now.map((s) => fresh.get(s.id) ?? s))
       }
@@ -164,9 +178,12 @@ function DayMap({ stops }: { stops: Stop[] }) {
 
 function AddPlaceSheet({ onAdd, onClose }: { onAdd: (s: Omit<Stop, 'id'>) => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null)
-  const [error, setError] = useState(hasMapsKey ? '' : '未設定 Google 地圖金鑰，暫時未能加地點。')
+  const [manualName, setManualName] = useState('')
+  const [mapsError, setMapsError] = useState('')
   const add = useRef(onAdd)
   useEffect(() => { add.current = onAdd })
+
+  useEscape(onClose)
 
   useEffect(() => {
     if (!hasMapsKey) return
@@ -182,26 +199,57 @@ function AddPlaceSheet({ onAdd, onClose }: { onAdd: (s: Omit<Stop, 'id'>) => voi
           await place.fetchFields({ fields: ['displayName', 'location'] })
           add.current(stopFrom(place))
         } catch (e) {
-          setError((e as Error).message)
+          setMapsError((e as Error).message)
         }
       })
       box.current.append(ac)
       ac.focus?.()
-    })().catch((e) => setError((e as Error).message))
+    })().catch((e) => setMapsError((e as Error).message))
     return () => { cancelled = true; ac?.remove() }
   }, [])
 
+  function submitManual(e: FormEvent) {
+    e.preventDefault()
+    const name = manualName.trim()
+    if (!name) return
+    onAdd({ placeId: '', name, lat: 0, lng: 0, cachedAt: Date.now() })
+  }
+
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet place-sheet" onClick={(e) => e.stopPropagation()}>
+      <form
+        className={`sheet${hasMapsKey && !mapsError ? ' place-sheet' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="加入地點"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={submitManual}
+      >
         <div className="sheet-handle" />
-        <h2>加地點</h2>
-        <div ref={box} className="place-search" />
-        {error && <p className="error">{error}</p>}
+        <h2>加入地點</h2>
+        {hasMapsKey && !mapsError && <div ref={box} className="place-search" />}
+        {(!hasMapsKey || mapsError) && (
+          <>
+            <p className="muted small">
+              {mapsError ? '地點搜尋暫時未能載入，可改為手動輸入名稱。' : '手動輸入地點名稱，加入後同樣支援 Google Maps 導航。'}
+            </p>
+            <input
+              className="field big"
+              placeholder="地點名稱，例如 淺草寺"
+              value={manualName}
+              maxLength={80}
+              autoFocus
+              onChange={(e) => setManualName(e.target.value)}
+            />
+          </>
+        )}
         <div className="sheet-actions">
           <button type="button" className="btn ghost" onClick={onClose}>取消</button>
+          {(!hasMapsKey || mapsError) && (
+            <button type="submit" className="btn primary" disabled={!manualName.trim()}>加入</button>
+          )}
         </div>
-      </div>
+      </form>
     </div>
   )
 }

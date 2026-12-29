@@ -16,8 +16,7 @@ import {
   snackCooldownRemaining,
   type PetDoc,
 } from '../lib/pet'
-
-const fire = (p: Promise<unknown>) => p.catch((e) => console.error(e))
+import { fire } from '../lib/toast'
 
 function useClock(intervalMs = 30_000) {
   const [now, setNow] = useState(Date.now)
@@ -34,7 +33,7 @@ function useClock(intervalMs = 30_000) {
   return [now, setNow] as const
 }
 
-/** 隻貓（病咗就換病貓圖：同一畫布、腳底同高，切換唔跳位）。啱啱食完嘢／摸完頭會彈一彈、出飯碗或愛心。 */
+/** 隻貓（生病時換病貓圖：同一畫布、腳底同高，切換不跳位）。餵食或摸頭後彈跳並顯示飯碗／愛心。 */
 function Cat({ pet, size, now }: { pet: PetDoc; size: number; now: number }) {
   const [initialFedAt] = useState(() => pet.lastFedAt)
   const sick = petNow(pet, now).sick
@@ -42,7 +41,6 @@ function Cat({ pet, size, now }: { pet: PetDoc; size: number; now: number }) {
   const fed = pet.lastFedAt !== initialFedAt
   const isPat = pet.lastPetAt !== undefined && pet.lastPetAt === pet.lastFedAt
   return (
-    // key: restart the CSS animations every time someone feeds or pats it.
     <span key={pet.lastFedAt} className={`pet-cat${fed ? ' fed' : ''}`} style={{ width: size, height: size }}>
       <img src={src} alt="" width={size} height={size} />
       {fed && <span className={isPat ? 'pet-heart' : 'pet-bowl'} aria-hidden="true">{isPat ? '❤️' : '🍚'}</span>}
@@ -55,14 +53,14 @@ export function PetPortrait({ pet }: { pet: PetDoc }) {
   return <img className="pet-portrait" src={petSpriteSrc(pet, petNow(pet, now).sick)} alt="" />
 }
 
-/** Home 頂部常駐小貓，撳入寵物頁。 */
+/** Home 頂部常駐小貓，按此進入寵物頁。 */
 export function PetBadge({ pet, onOpen }: { pet: PetDoc | null; onOpen: () => void }) {
   const [nowMs] = useClock(60_000)
   if (!pet) return null
   const status = petNow(pet, nowMs)
   const name = petDisplayName(pet)
   return (
-    <button className="pet-badge tap" onClick={() => { haptic('tap'); onOpen() }} aria-label={status.sick ? `${name}病咗，去睇佢` : `去睇${name}`}>
+    <button className="pet-badge tap" onClick={() => { haptic('tap'); onOpen() }} aria-label={status.sick ? `${name}生病了，去探望牠` : `去探望${name}`}>
       <Cat pet={pet} size={44} now={nowMs} />
     </button>
   )
@@ -86,6 +84,7 @@ export function PetPage({ householdId, pet }: { householdId: string; pet: PetDoc
   const [busy, setBusy] = useState<'snack' | 'pat' | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [draft, setDraft] = useState('')
+  const [hintMsg, setHintMsg] = useState('')
 
   const status = pet && petNow(pet, nowMs)
   const snackCd = snackCooldownRemaining(pet, nowMs)
@@ -93,6 +92,7 @@ export function PetPage({ householdId, pet }: { householdId: string; pet: PetDoc
   const snackReady = snackCd === 0
   const patReady = patCd === 0
   const displayName = petDisplayName(pet)
+  const isUnnamed = !pet?.name?.trim()
   const speciesId = resolvePetId(pet?.petId)
   const outfits = petOutfits(speciesId)
 
@@ -105,15 +105,15 @@ export function PetPage({ householdId, pet }: { householdId: string; pet: PetDoc
   function saveRename(e: FormEvent) {
     e.preventDefault()
     haptic('tap')
-    fire(setPetName(householdId, draft))
+    fire(setPetName(householdId, draft), '未能更改寵物名字，請稍後再試。')
     setRenaming(false)
   }
 
   const pending = useRef(false)
   const [eating, setEating] = useState(false)
   const [happy, setHappy] = useState(false)
-  const [failed, setFailed] = useState(false)
   const [recovered, setRecovered] = useState(false)
+
   useEffect(() => {
     if (!eating) return
     const timer = setTimeout(() => setEating(false), 2150)
@@ -124,23 +124,32 @@ export function PetPage({ householdId, pet }: { householdId: string; pet: PetDoc
     const timer = setTimeout(() => setHappy(false), 1750)
     return () => clearTimeout(timer)
   }, [happy])
+  useEffect(() => {
+    if (!hintMsg) return
+    const timer = setTimeout(() => setHintMsg(''), 2400)
+    return () => clearTimeout(timer)
+  }, [hintMsg])
 
   async function care(action: 'snack' | 'pat') {
     if (pending.current) return
     pending.current = true
     setBusy(action)
-    setFailed(false)
+    setHintMsg('')
     const snack = action === 'snack'
     try {
-      const ok = await (snack ? feedSnack : patPet)(householdId)
-      if (ok) {
+      const outcome = await (snack ? feedSnack : patPet)(householdId)
+      if (outcome === 'ok') {
         setRecovered(!!status?.sick && status.healLeft === 1)
         if (snack) setEating(true)
         else setHappy(true)
         haptic('success')
-      } else setFailed(true)
+      } else if (outcome === 'cooldown') {
+        setHintMsg(snack ? '剛吃過小食，休息一會再餵吧！' : '剛摸過頭，等一會再來輕撫吧！')
+      } else {
+        setHintMsg('未能完成互動，請稍後再試。')
+      }
     } catch {
-      setFailed(true)
+      setHintMsg('未能完成互動，請稍後再試。')
     } finally {
       pending.current = false
       setNowMs(Date.now())
@@ -176,8 +185,8 @@ export function PetPage({ householdId, pet }: { householdId: string; pet: PetDoc
           <div className="title-row pet-title-row">
             <h1>{displayName}</h1>
             {pet && (
-              <button type="button" className="pet-rename-btn tap" onClick={startRename} aria-label="改寵物名">
-                改名
+              <button type="button" className="pet-rename-btn tap" onClick={startRename} aria-label="更改寵物名字">
+                {isUnnamed ? '幫貓咪改名' : '改名'}
               </button>
             )}
           </div>
@@ -189,35 +198,43 @@ export function PetPage({ householdId, pet }: { householdId: string; pet: PetDoc
         ) : (
           <>
             <section className="pet-card" aria-label={displayName}>
-              <PetRoom src={petSpriteSrc(pet, status.sick)} sick={status.sick} eating={eating} happy={happy}
-                snack={onSnack} pat={onPat} />
+              <PetRoom
+                src={petSpriteSrc(pet, status.sick)}
+                sick={status.sick}
+                eating={eating}
+                happy={happy}
+                snack={onSnack}
+                pat={onPat}
+                onLockedSnack={() => { haptic('tap'); setHintMsg(`小食冷卻中，尚餘 ${formatCooldown(snackCd)}`) }}
+                onLockedPat={() => { haptic('tap'); setHintMsg(`摸摸頭冷卻中，尚餘 ${formatCooldown(patCd)}`) }}
+              />
               <div className="pet-response" role="status">
-                {failed && '未能完成，請稍後再試'}
+                {hintMsg && <span className="pet-hint-text">{hintMsg}</span>}
                 {eating && <span>好味呀！</span>}
                 {happy && <span>呼嚕嚕…</span>}
-                {recovered && !status.sick && (eating || happy) && <span>好返喇！</span>}
+                {recovered && !status.sick && (eating || happy) && <span>康復了！</span>}
               </div>
-              {status.sick && <p className="pet-sick" role="status">病咗 🤒 再照護 {status.healLeft} 次就會好返</p>}
+              {status.sick && <p className="pet-sick" role="status">生病了 🤒 再照護 {status.healLeft} 次就會康復</p>}
               <Bar label="飽肚" value={status.fullness} />
               <Bar label="心情" value={status.mood} />
               <div className="pet-actions">
                 <button
                   type="button"
-                  className="pet-action tap"
+                  className={`pet-action tap${!snackReady ? ' cooldown' : ''}`}
                   disabled={!canSnack}
                   onClick={onSnack}
                 >
                   <span>{busy === 'snack' ? '餵食中…' : '🍚 餵小食'}</span>
-                  {!snackReady && <span className="pet-action-cd">{formatCooldown(snackCd)}</span>}
+                  {!snackReady && <span className="pet-action-cd">⏳ 尚餘 {formatCooldown(snackCd)}</span>}
                 </button>
                 <button
                   type="button"
-                  className="pet-action pat tap"
+                  className={`pet-action pat tap${!patReady ? ' cooldown' : ''}`}
                   disabled={!canPat}
                   onClick={onPat}
                 >
                   <span>{busy === 'pat' ? '輕撫中…' : '❤️ 摸摸頭'}</span>
-                  {!patReady && <span className="pet-action-cd">{formatCooldown(patCd)}</span>}
+                  {!patReady && <span className="pet-action-cd">⏳ 尚餘 {formatCooldown(patCd)}</span>}
                 </button>
               </div>
             </section>
@@ -226,7 +243,7 @@ export function PetPage({ householdId, pet }: { householdId: string; pet: PetDoc
               {PETS.map((sp) => (
                 <button key={sp.id} role="radio" aria-checked={speciesId === sp.id}
                   className={`pet-outfit tap${speciesId === sp.id ? ' on' : ''}`}
-                  onClick={() => { haptic('tap'); fire(setPetId(householdId, sp.id)) }}>
+                  onClick={() => { haptic('tap'); fire(setPetId(householdId, sp.id), '未能切換寵物形象。') }}>
                   <img src={sp.outfits.base} alt="" width={72} height={72} />
                   <span>{sp.label}</span>
                 </button>
@@ -237,13 +254,13 @@ export function PetPage({ householdId, pet }: { householdId: string; pet: PetDoc
               {outfits.map((o) => (
                 <button key={o.id} role="radio" aria-checked={pet.outfit === o.id} disabled={status.sick}
                   className={`pet-outfit tap${pet.outfit === o.id ? ' on' : ''}`}
-                  onClick={() => { haptic('tap'); fire(setPetOutfit(householdId, o.id)) }}>
+                  onClick={() => { haptic('tap'); fire(setPetOutfit(householdId, o.id), '未能更換服裝。') }}>
                   <img src={o.src} alt="" width={72} height={72} />
                   <span>{o.name}</span>
                 </button>
               ))}
             </div>
-            {status.sick && <p className="muted small center">病緊唔可以換裝</p>}
+            {status.sick && <p className="muted small center">生病期間暫時無法換裝</p>}
           </>
         )}
       </main>

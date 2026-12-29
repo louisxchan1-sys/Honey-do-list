@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { addDoc, collection, deleteDoc, deleteField, doc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { db } from './firebase'
+import { listenWithRetry } from './listen'
 
 /** 'pet' = 寵物相簿（只有一本，文件 id 固定為 'pet'）；'us' = 兩人嘅相簿。 */
 export type AlbumCategory = 'pet' | 'us'
@@ -42,16 +43,34 @@ const albumsCol = (hid: string) => collection(db!, 'households', hid, 'albums')
 export function useAlbums(hid: string) {
   const [albums, setAlbums] = useState<Album[] | null>(null)
   useEffect(() => {
-    if (!db) return
+    if (!db || !hid) return
     const q = query(albumsCol(hid), orderBy('createdAt', 'desc'))
-    return onSnapshot(
-      q,
-      { includeMetadataChanges: true },
-      (snap) => setAlbums(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Album)),
-      (e) => console.error('albums listener', e),
+    return listenWithRetry((onError) =>
+      onSnapshot(
+        q,
+        { includeMetadataChanges: true },
+        (snap) => setAlbums(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Album)),
+        onError,
+      ),
     )
   }, [hid])
   return albums
+}
+
+/** 只訂閱寵物相簿單一文件封面，避免購物頁下載全部相簿的 base64 圖片。 */
+export function usePetAlbumCover(hid: string) {
+  const [cover, setCover] = useState<string | null>(null)
+  useEffect(() => {
+    if (!db || !hid) return
+    return listenWithRetry((onError) =>
+      onSnapshot(
+        doc(albumsCol(hid), PET_ALBUM_ID),
+        (snap) => setCover((snap.data()?.cover as string | undefined) ?? null),
+        onError,
+      ),
+    )
+  }, [hid])
+  return cover
 }
 
 /** 冇封面相就唔寫 cover 欄位。 */

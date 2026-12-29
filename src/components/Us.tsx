@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { DEFAULT_PET_NAME } from '../lib/pet'
 import type { Household } from '../lib/types'
 import { SettingsSheet } from './SettingsSheet'
-import type { Page } from './TabBar'
+import type { Page } from '../lib/pages'
 import { TogetherCard } from './Together'
 
 export function Us({
@@ -32,7 +32,7 @@ export function Us({
         </button>
         <button className="tap" onClick={() => onOpen('trips')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
-          旅行行程
+          行程
         </button>
         <button className="tap" onClick={() => onOpen('shopping')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6.2" /><circle cx="9.5" cy="20" r="1.3" /><circle cx="17" cy="20" r="1.3" /></svg>

@@ -14,6 +14,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore'
 import { db } from './firebase'
+import { listenWithRetry } from './listen'
 
 /** 反應：對一條訊息加嘅表情，每人每條最多一個。 */
 export const REACTIONS = ['❤️', '👍', '😂', '😮', '😢'] as const
@@ -44,36 +45,40 @@ export interface ChatRead {
 const messagesCol = (hid: string) => collection(db!, 'households', hid, 'messages')
 const readDoc = (hid: string, uid: string) => doc(db!, 'households', hid, 'chatRead', uid)
 
-/** The latest 300 messages, oldest first. Pending messages carry an estimated time. */
-export function useMessages(hid: string) {
+/** The latest `msgLimit` messages, oldest first. Pending messages carry an estimated time. */
+export function useMessages(hid: string, msgLimit = 300) {
   const [messages, setMessages] = useState<Message[] | null>(null)
   useEffect(() => {
-    if (!db) return
-    const q = query(messagesCol(hid), orderBy('createdAt'), limitToLast(300))
-    return onSnapshot(
-      q,
-      (snap) =>
-        setMessages(
-          snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }) as Message),
-        ),
-      (e) => console.warn('messages listener', e.message),
+    if (!db || !hid) return
+    const q = query(messagesCol(hid), orderBy('createdAt'), limitToLast(msgLimit))
+    return listenWithRetry((onError) =>
+      onSnapshot(
+        q,
+        (snap) =>
+          setMessages(
+            snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }) as Message),
+          ),
+        onError,
+      ),
     )
-  }, [hid])
+  }, [hid, msgLimit])
   return messages
 }
 
 export function useChatReads(hid: string) {
   const [reads, setReads] = useState<Record<string, ChatRead>>({})
   useEffect(() => {
-    if (!db) return
-    return onSnapshot(
-      collection(db, 'households', hid, 'chatRead'),
-      (snap) => {
-        const next: Record<string, ChatRead> = {}
-        snap.docs.forEach((d) => (next[d.id] = d.data({ serverTimestamps: 'estimate' }) as ChatRead))
-        setReads(next)
-      },
-      (e) => console.warn('chatRead listener', e.message),
+    if (!db || !hid) return
+    return listenWithRetry((onError) =>
+      onSnapshot(
+        collection(db!, 'households', hid, 'chatRead'),
+        (snap) => {
+          const next: Record<string, ChatRead> = {}
+          snap.docs.forEach((d) => (next[d.id] = d.data({ serverTimestamps: 'estimate' }) as ChatRead))
+          setReads(next)
+        },
+        onError,
+      ),
     )
   }, [hid])
   return reads

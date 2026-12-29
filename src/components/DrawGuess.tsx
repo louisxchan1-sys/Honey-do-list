@@ -202,7 +202,7 @@ function DrawerStudio({
     <div className="draw-studio">
       <div className="draw-word-bar">
         <span className="draw-word-pill">題目：<b>{word}</b></span>
-        <span className={`hud-timer ${leftSec <= 12 ? 'urgent' : ''}`}>{leftSec}s</span>
+        {liveMode && <span className={`hud-timer ${leftSec <= 12 ? 'urgent' : ''}`}>{leftSec}s</span>}
       </div>
 
       {/* 繪本木框畫布 */}
@@ -317,12 +317,14 @@ function GuesserStudio({
   r,
   seed,
   difficulty,
+  liveMode,
   theme,
   onSubmit,
 }: {
   r: Round
   seed: number
   difficulty: Difficulty
+  liveMode: boolean
   theme: string
   onSubmit: (guess: string, ms: number) => void
 }) {
@@ -331,22 +333,32 @@ function GuesserStudio({
   const [picked, setPicked] = useState<number[]>([])
   const [hintsUsed, setHintsUsed] = useState(0)
   const [startAt] = useState(Date.now)
+  const submittedRef = useRef(false)
   const now = useNow(500)
 
   const len = [...(r.word ?? '')].length
   const hintText = buildDrawHint(r.word ?? '', difficulty, hintsUsed)
   const leftSec = Math.max(0, cfg.timeSec - Math.floor((now - startAt) / 1000))
 
+  const submitAnswer = useCallback((indices: number[]) => {
+    if (submittedRef.current) return
+    submittedRef.current = true
+    const guess = indices.map((n) => tiles[n]).join('')
+    sfx(guess === r.word ? 'good' : 'bad')
+    onSubmit(guess, Date.now() - startAt)
+  }, [tiles, r.word, onSubmit, startAt])
+
+  // 僅即時模式執行猜題倒數逾時自動送出；非同步模式不顯示誤導性倒數。
+  useEffect(() => {
+    if (liveMode && leftSec <= 0 && !submittedRef.current) {
+      submitAnswer(picked)
+    }
+  }, [liveMode, leftSec, picked, submitAnswer])
+
   const tapTile = (i: number) => {
     if (picked.includes(i) || picked.length >= len) return
     sfx('tap')
-    const next = [...picked, i]
-    setPicked(next)
-    if (next.length === len) {
-      const guess = next.map((n) => tiles[n]).join('')
-      sfx(guess === r.word ? 'good' : 'bad')
-      onSubmit(guess, Date.now() - startAt)
-    }
+    setPicked((prev) => [...prev, i])
   }
 
   return (
@@ -363,7 +375,7 @@ function GuesserStudio({
             💡 提示（{cfg.maxHints - hintsUsed}）
           </button>
         )}
-        <span className={`hud-timer ${leftSec <= 12 ? 'urgent' : ''}`}>{leftSec}s</span>
+        {liveMode && <span className={`hud-timer ${leftSec <= 12 ? 'urgent' : ''}`}>{leftSec}s</span>}
       </div>
 
       {hintText && <div className="draw-hint-banner">{hintText}</div>}
@@ -386,15 +398,25 @@ function GuesserStudio({
 
       <div className="guess-tiles">
         {tiles.map((c, i) => (
-          <button key={i} type="button" className="chip tap" disabled={picked.includes(i)} onClick={() => tapTile(i)}>
+          <button key={i} type="button" className="chip tap" disabled={picked.includes(i) || picked.length >= len} onClick={() => tapTile(i)}>
             {c}
           </button>
         ))}
       </div>
 
-      {picked.length > 0 && (
-        <button type="button" className="link tap" onClick={() => setPicked([])}>清除重砌</button>
-      )}
+      <div className="sheet-actions draw-guess-actions">
+        {picked.length > 0 && (
+          <button type="button" className="btn ghost tap" onClick={() => setPicked([])}>清除重砌</button>
+        )}
+        <button
+          type="button"
+          className="btn primary tap"
+          disabled={picked.length < len}
+          onClick={() => submitAnswer(picked)}
+        >
+          送出答案
+        </button>
+      </div>
     </div>
   )
 }
@@ -539,7 +561,7 @@ export function DrawGuess({
           />
         )
       ) : r.strokes ? (
-        <GuesserStudio key={m.round} r={r} seed={seed} difficulty={difficulty} theme={shell.theme} onSubmit={onGuess} />
+        <GuesserStudio key={m.round} r={r} seed={seed} difficulty={difficulty} liveMode={m.mode === 'live'} theme={shell.theme} onSubmit={onGuess} />
       ) : showLiveStream && liveCanvas ? (
         <LiveCanvasPreview opsJson={liveCanvas.opsJson} theme={shell.theme} drawerName={who} />
       ) : (
