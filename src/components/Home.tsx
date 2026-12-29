@@ -193,7 +193,6 @@ export function Home({
           </div>
         </div>
         <div className="topbar-actions">
-          <PetBadge pet={pet} onOpen={onOpenPet} />
           {all.length >= 6 && (
             <button
               className={`icon-btn tap${showSearch ? ' active-icon' : ''}`}
@@ -223,8 +222,10 @@ export function Home({
           />
         </div>
       )}
-
-      <TogetherCard household={household} compact />
+      <div className="together-home">
+        <TogetherCard household={household} />
+        <PetBadge pet={pet} onOpen={onOpenPet} />
+      </div>
 
       {!partner && (
         <button className="banner" onClick={() => setSettings(true)}>

@@ -34,7 +34,7 @@ function useClock(intervalMs = 30_000) {
 }
 
 /** 隻貓（生病時換病貓圖：同一畫布、腳底同高，切換不跳位）。餵食或摸頭後彈跳並顯示飯碗／愛心。 */
-function Cat({ pet, size, now }: { pet: PetDoc; size: number; now: number }) {
+function Cat({ pet, size, now }: { pet: PetDoc; size: number | string; now: number }) {
   const [initialFedAt] = useState(() => pet.lastFedAt)
   const sick = petNow(pet, now).sick
   const src = petSpriteSrc(pet, sick)
@@ -53,7 +53,7 @@ export function PetPortrait({ pet }: { pet: PetDoc }) {
   return <img className="pet-portrait" src={petSpriteSrc(pet, petNow(pet, now).sick)} alt="" />
 }
 
-/** Home 頂部常駐小貓，按此進入寵物頁。 */
+/** 首頁合照卡右邊常駐小貓，按此進入寵物頁。 */
 export function PetBadge({ pet, onOpen }: { pet: PetDoc | null; onOpen: () => void }) {
   const [nowMs] = useClock(60_000)
   if (!pet) return null
@@ -61,7 +61,7 @@ export function PetBadge({ pet, onOpen }: { pet: PetDoc | null; onOpen: () => vo
   const name = petDisplayName(pet)
   return (
     <button className="pet-badge tap" onClick={() => { haptic('tap'); onOpen() }} aria-label={status.sick ? `${name}生病了，去探望牠` : `去探望${name}`}>
-      <Cat pet={pet} size={44} now={nowMs} />
+      <Cat pet={pet} size="100%" now={nowMs} />
     </button>
   )
 }
